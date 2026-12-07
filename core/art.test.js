@@ -7,9 +7,9 @@ test('flattens chars and colours into same-shaped arrays', () => {
   const a = parseArt({ chars: ['ab', ' ·'], fg: ['xy', '.x'], palette: { x: '#fff', y: '#000' } });
   assert.equal(a.cols, 2);
   assert.equal(a.rows, 2);
-  assert.deepEqual(a.charset, [' ', 'a', 'b', '·']);
-  assert.deepEqual([...a.charIdx], [1, 2, 0, 3]);
-  assert.deepEqual([...a.colIdx], [0, 1, 0, 0]);
+  assert.deepEqual(a.charset, [' ', 'a', 'b', '·', '█']);   // █ is the built-in typewriter cursor
+  assert.deepEqual([...a.frames[0].charIdx], [1, 2, 0, 3]);
+  assert.deepEqual([...a.frames[0].colIdx], [0, 1, 0, 0]);
 });
 
 test('rejects mismatched layers and unknown colour keys', () => {

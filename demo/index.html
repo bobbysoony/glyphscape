@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>glyphscape demo</title>
+  <link rel="stylesheet" href="../core/stage.css">
+  <style>
+    .panel {
+      position: fixed; top: 12px; right: 12px; width: 250px; padding: 12px 14px; z-index: 2;
+      background: rgba(10, 14, 26, 0.88); border: 1px solid #26324f; border-radius: 8px;
+      color: #cfd8ff; font: 13px/1.4 system-ui, sans-serif;
+    }
+    .panel h1 { font: 600 15px/1 "JetBrains Mono", monospace; margin: 0 0 10px; }
+    .panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
+    .panel select, .panel input[type=range] { width: 130px; }
+    .panel input[type=file] { width: 130px; font-size: 11px; }
+    .panel a { color: #8fb2ff; }
+    .panel .links { margin-top: 10px; display: flex; justify-content: space-between; }
+    .toggle { position: fixed; top: 14px; right: 18px; z-index: 3; background: none; border: 0; color: #8fb2ff; cursor: pointer; font: 18px monospace; }
+  </style>
+</head>
+<body>
+  <canvas id="screen" class="stage"></canvas>
+  <canvas id="glow" class="stage glow"></canvas>
+  <div id="scanlines" class="scanlines" hidden></div>
+  <button class="toggle" id="toggle" title="Hide or show settings" aria-label="Hide or show settings">×</button>
+  <form class="panel" id="panel">
+    <h1>glyphscape</h1>
+    <label>Preset <select name="preset"></select></label>
+    <label>Your image <input type="file" name="image" accept="image/*"></label>
+    <label>Detail <input type="range" name="detail" min="60" max="200" step="10"></label>
+    <label>Style <select name="style"></select></label>
+    <label>Glyphs <select name="glyphs"></select></label>
+    <label>Animation <select name="animation"></select></label>
+    <label>Speed <input type="range" name="speed" min="0.25" max="3" step="0.25"></label>
+    <label>Glow <input type="checkbox" name="glow"></label>
+    <label>Scanlines <input type="checkbox" name="scanlines"></label>
+    <label>Click ripples <input type="checkbox" name="ripple"></label>
+    <div class="links"><a href="../editor/">Open the editor</a><a href="https://github.com/bobbysoony/glyphscape">GitHub</a></div>
+  </form>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

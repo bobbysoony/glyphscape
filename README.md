@@ -1,31 +1,44 @@
 # glyphscape
 
-glyphscape is an animated, coloured ASCII-art wallpaper for [Wallpaper Engine](https://www.wallpaperengine.io/), built on a small JavaScript rendering core that will also power a live demo and a paint-style ASCII editor.
+![glyphscape demo: a medieval night scene in coloured ASCII, with swaying grass, twinkling stars and a rippling river](docs/demo.gif)
 
-> Status: build step 1 of 7, a static preset on the desktop. Animation, effects and the editor are next (see [docs/features.txt](docs/features.txt)).
+glyphscape is an animated, coloured ASCII-art wallpaper for [Wallpaper Engine](https://www.wallpaperengine.io/). One small JavaScript rendering core powers three apps: the wallpaper, a [live demo](https://bobbysoony.github.io/glyphscape/) and a paint-style [ASCII editor](https://bobbysoony.github.io/glyphscape/editor/). A Python tool converts photos and GIFs into art.
+
+## Features
+
+- **Presets:** Mountain night, Blinking eye (flipbook) and Medieval night (effect masks), plus your own image or animated GIF, converted live.
+- **Flipbook animation:** frames with their own durations.
+- **Effect masks:** paint which cells sway (grass, trees), twinkle (stars) or ripple (water).
+- **Animations:** Typewriter, Matrix rain, Glitch and Colour wave, on any art. Click the desktop to send a ripple through it.
+- **Looks:** full colour, blue glow or retro green, glow and scanlines, and character, LED-dot or halftone-dot glyphs.
+- **Editor:** colour brush (it picks the glyph from the colour's brightness), char brush, fill, eraser, effect brush, palette, frames with onion skin, play preview, undo, image import, and save straight into the `art/` folder.
 
 ## How it works
 
-- **Art is data, in layers.** Each artwork is a JSON file of same-shaped grids: `chars` (which glyph goes in each cell) and `fg` (which palette colour). They load into flat typed arrays indexed `x + y * cols`. An effect layer (which cells sway, twinkle or ripple) comes next.
-- **Glyph atlas renderer.** At startup every glyph is drawn once in every palette colour onto an offscreen canvas. Drawing a cell is then a single `drawImage` copy, with no per-cell text rendering. In testing inside Wallpaper Engine this beat `fillText`.
-- **Measured cells.** The detail setting fixes the number of columns (default 120). Cell height comes from the real font's measurements, so the grid fits any screen or aspect ratio.
-- **One core, several shells.** `core/` knows nothing about Wallpaper Engine; `wallpaper/` is a thin shell that feeds it settings.
+- **Art is data, in layers.** Each artwork is a JSON file of same-shaped grids: `chars` (which glyph is in each cell), `fg` (which palette colour) and an optional `fx` (which effect). They load into flat typed arrays indexed `x + y * cols`. Animated art is a list of `frames`, each with its own `ms`.
+- **Effects are pure functions.** Each effect is a function of (cell, time, per-cell hash), so the same code runs in the wallpaper, the editor and Node tests. Each tick builds a display buffer, diffs it against the screen and redraws only the cells that changed.
+- **Glyph atlas renderer.** Every glyph is pre-drawn once in every palette colour and shade (normal, dim, bright) on an offscreen canvas, so drawing a cell is one `drawImage` copy. In testing inside Wallpaper Engine this beat `fillText`. Styles and dot modes only change how the atlas is built. Halftone dot sizes come from measuring each glyph's real ink coverage in the font.
+- **15 fps, diff-only.** The animation runs on `requestAnimationFrame` (which Wallpaper Engine throttles and pauses) and does work 15 times a second.
+- **Cheap glow.** The finished frame is copied to a quarter-size canvas, blurred and screen-blended over the art. That is one extra `drawImage` per changed frame, and no per-glyph `shadowBlur`. Scanlines are a static CSS overlay that never redraws.
+- **One core, several shells.** `core/` knows nothing about Wallpaper Engine. `wallpaper/` and `demo/` only feed settings into `core/app.js`, and the editor uses the same renderer.
 
 ## Layout
 
 ```
-core/        shared renderer (glyph atlas, art loader)
+core/        shared renderer, effects, art loader, image converter
 wallpaper/   Wallpaper Engine shell
+demo/        GitHub Pages demo shell
+editor/      paint-style editor
 art/         presets + index.json manifest (a wallpaper can't list its own folder)
 fonts/       JetBrains Mono (OFL)
-tools/       Python converter (coming)
-docs/        research notes and feature list
+tools/       Python image/GIF converter
+docs/        research notes, feature list, demo GIF
 build.py     builds a clean dist/wallpaper/ for Wallpaper Engine
 ```
 
 ## Run it
 
-**In a browser:** open the repo folder in VS Code, start Live Server, and open `/wallpaper/index.html`.
+**In a browser:** open the repo folder in VS Code and start Live Server. Then open `/demo/` for the demo, `/editor/` for the editor, or `/wallpaper/` for the bare wallpaper.
 
 **In Wallpaper Engine:**
 
@@ -35,15 +48,52 @@ python build.py
 
 Then drag `dist/wallpaper/index.html` onto **Create Wallpaper**. Wallpaper Engine copies it into its `projects\myprojects\` folder. To update it later, pass that folder: `python build.py "<path to myprojects\your-wallpaper>"`.
 
-Optional settings (add in Wallpaper Engine via **Edit > Change Project settings > Add Property**):
+Settings (add each one in Wallpaper Engine via **Edit > Change Project settings > Add Property**, using these exact keys and values):
 
 | Key | Type | Values |
 |---|---|---|
+| `preset` | combo | `mountain-night`, `blinking-eye`, `medieval-night` |
+| `image` | file | any image or animated GIF (overrides the preset; clear it to go back) |
 | `detail` | slider | 60 to 200, default 120 (characters across) |
-| `preset` | combo | `mountain-night` |
+| `style` | combo | `full`, `blue`, `green` |
+| `glyphs` | combo | `chars`, `led`, `halftone` |
+| `animation` | combo | `none`, `typewriter`, `rain`, `glitch`, `wave` |
+| `speed` | slider | 0.25 to 3, default 1 |
+| `glow` | bool | default off |
+| `scanlines` | bool | default off |
+| `ripple` | bool | default on (click ripples) |
 
-**Tests:** `node --test`
+## Live demo on GitHub Pages
+
+The repo root has an `index.html` that redirects to `demo/`. To publish, go to **Settings > Pages**, set **Source** to *Deploy from a branch*, then pick `main` and `/ (root)`. The demo is then at `https://bobbysoony.github.io/glyphscape/`, and the editor is at `/editor/`.
+
+## Make your own art
+
+**Editor:** open `/editor/`. Paint, add frames, and paint effects with the effect brush (`g` grass, `t` tree, `s` star, `w` water). **Save to art folder** (Chrome/Edge) writes the file and adds it to `art/index.json`. Elsewhere, **Download** it and drop it into `art/`.
+
+**Converter:** for photos and GIFs:
+
+```
+pip install -r tools/requirements.txt
+python tools/convert.py photo.jpg art/hike.json --cols 120
+python tools/convert.py loop.gif art/loop.json --cols 100 --colours 24
+```
+
+Then add the file to `art/index.json`. All GIF frames share one palette, and the brightness is ordered-dithered, so frames don't shimmer.
+
+**File format:** see `art/medieval-night.json`. Custom effects go in an `effects` legend, for example `"f": { "type": "sway", "chars": ">}~", "speed": 2 }`. The types are `sway`, `twinkle` and `ripple`.
+
+## Tests
+
+```
+node --test                          # JS core: parsing, flipbook, effects, converter
+python -m unittest discover tools    # Python converter
+```
+
+## Prior art
+
+[ASCII_Art_Paint](https://github.com/Kirilllive/ASCII_Art_Paint) (MIT) is the closest existing browser ASCII editor. Layered per-cell colour formats like [3a](https://dev.to/asciimoth/3a-a-format-and-tooling-for-creating-ascii-animations-3jcj) and REXPaint inspired the layer model. Paul Bourke's ramp is used for brightness.
 
 ## Art and licences
 
-Code is MIT. The bundled font is OFL 1.1 (`fonts/OFL.txt`). Presets in `art/` are original work by the author.
+Code is MIT. The bundled font is OFL 1.1 (`fonts/OFL.txt`). Presets in `art/` are original work by the author. Only add art you made, or art you have the rights to.

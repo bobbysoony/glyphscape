@@ -19,11 +19,11 @@ def build():
         shutil.rmtree(DIST)
     DIST.mkdir(parents=True)
     for folder in ("core", "art", "fonts"):
-        shutil.copytree(ROOT / folder, DIST / folder, ignore=shutil.ignore_patterns("*.test.js"))
-    shutil.copy(ROOT / "wallpaper" / "index.html", DIST)
-    # In the repo, main.js sits one level below core/ and art/; in dist they are siblings.
-    main = (ROOT / "wallpaper" / "main.js").read_text(encoding="utf-8")
-    (DIST / "main.js").write_text(main.replace("'../", "'./"), encoding="utf-8")
+        shutil.copytree(ROOT / folder, DIST / folder, ignore=shutil.ignore_patterns("*.test.js", "*.md"))
+    # In the repo, the wallpaper files sit one level below core/ and art/; in dist they are siblings.
+    for name, quote in (("main.js", "'"), ("index.html", '"')):
+        text = (ROOT / "wallpaper" / name).read_text(encoding="utf-8")
+        (DIST / name).write_text(text.replace(quote + "../", quote + "./"), encoding="utf-8")
     print(f"built {DIST}")
 
 

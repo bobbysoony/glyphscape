@@ -3,14 +3,12 @@
 <head>
   <meta charset="utf-8">
   <title>glyphscape</title>
-  <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #05070f; }
-    canvas { display: block; width: 100vw; height: 100vh; }
-    .error { position: fixed; top: 0; left: 0; margin: 1em; color: #f66; font: 14px monospace; white-space: pre-wrap; }
-  </style>
+  <link rel="stylesheet" href="../core/stage.css">
 </head>
 <body>
-  <canvas id="screen"></canvas>
+  <canvas id="screen" class="stage"></canvas>
+  <canvas id="glow" class="stage glow"></canvas>
+  <div id="scanlines" class="scanlines" hidden></div>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

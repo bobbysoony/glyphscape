@@ -1,42 +1,33 @@
-import { createRenderer, loadFont } from '../core/renderer.js';
-import { parseArt } from '../core/art.js';
+import { createApp } from '../core/app.js';
 
 // Paths are relative to this file. build.py rewrites '../' to './' for the flat dist folder.
 const ROOT = new URL('../', import.meta.url);
-const settings = { detail: 120, preset: 'mountain-night' };
-const renderer = createRenderer(document.getElementById('screen'));
-let ready = false;
+let app = null, pending = {};
+
+// Wallpaper Engine property keys -> app settings. Combos, sliders and bools all arrive as { value }.
+const KEYS = ['preset', 'detail', 'style', 'glyphs', 'animation', 'speed', 'glow', 'scanlines', 'ripple'];
 
 // Wallpaper Engine calls this once with every property, then with only the changed ones.
 // It must be set at top level (not in onload) so the first call isn't missed.
 window.wallpaperPropertyListener = {
   applyUserProperties(props) {
-    if (props.detail) settings.detail = props.detail.value;
-    if (props.preset) settings.preset = props.preset.value;
-    if (ready) apply(props);
+    const changed = {};
+    for (const k of KEYS) if (props[k]) changed[k] = props[k].value;
+    // A file property gives a bare path; empty means the user cleared it
+    if (props.image) changed.image = props.image.value ? 'file:///' + props.image.value : '';
+    if (app) app.apply(changed).catch(showError);
+    else Object.assign(pending, changed);
   },
 };
 
-async function loadPreset(id) {
-  const manifest = await (await fetch(new URL('art/index.json', ROOT))).json();
-  const entry = manifest.presets.find(p => p.id === id) ?? manifest.presets[0];
-  return parseArt(await (await fetch(new URL(`art/${entry.file}`, ROOT))).json());
-}
-
-async function apply(changed) {
-  if (changed.preset) renderer.setArt(await loadPreset(settings.preset));
-  if (changed.detail) renderer.setCols(settings.detail);
-}
-
-async function start() {
-  await loadFont(new URL('fonts/JetBrainsMono-Regular.woff2', ROOT));
-  renderer.setCols(settings.detail);
-  renderer.setArt(await loadPreset(settings.preset));
-  ready = true;
-  addEventListener('resize', renderer.render);
-}
-
-start().catch(err => {
+function showError(err) {
   document.body.insertAdjacentHTML('beforeend', `<pre class="error">${err.stack ?? err}</pre>`);
   console.error(err);
-});
+}
+
+createApp({
+  root: ROOT,
+  canvas: document.getElementById('screen'),
+  glow: document.getElementById('glow'),
+  scanlines: document.getElementById('scanlines'),
+}).then(a => { app = a; return app.apply(pending); }).catch(showError);

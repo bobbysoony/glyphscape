@@ -1,5 +1,7 @@
 {
   "presets": [
-    { "id": "mountain-night", "name": "Mountain night", "file": "mountain-night.json" }
+    { "id": "mountain-night", "name": "Mountain night", "file": "mountain-night.json" },
+    { "id": "blinking-eye", "name": "Blinking eye", "file": "blinking-eye.json" },
+    { "id": "medieval-night", "name": "Medieval night", "file": "medieval-night.json" }
   ]
 }

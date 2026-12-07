@@ -1,0 +1,12 @@
+/* Shared by the wallpaper and the demo: art canvas, glow layer and scanline overlay. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05070f; }
+.stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+/* Glow: a blurred quarter-size copy stretched over the art and added on with screen blending */
+.glow { pointer-events: none; mix-blend-mode: screen; opacity: 0.75; image-rendering: auto; }
+/* Scanlines never redraw: a static gradient above everything */
+.scanlines {
+  position: fixed; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,0.28) 2px 4px),
+              radial-gradient(ellipse at center, rgba(0,0,0,0) 60%, rgba(0,0,0,0.45) 100%);
+}
+.error { position: fixed; top: 0; left: 0; margin: 1em; color: #f66; font: 14px monospace; white-space: pre-wrap; }
