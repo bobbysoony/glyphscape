@@ -1,0 +1,122 @@
+ASCII BACKGROUND ART - FEATURE LIST
+====================================
+Repo: glyphscape   (public on GitHub, for CV)
+Status: planning (Dec 2026)
+
+
+1. THE WALLPAPER (Wallpaper Engine web wallpaper, HTML/JS)
+----------------------------------------------------------
+Settings that show in Wallpaper Engine's side panel:
+  [ ] Preset dropdown        - pick built-in art (flower, mountain, medieval night scene, etc.)
+  [ ] Use your own image     - file picker, converts your photo to ASCII live
+  [ ] Detail slider          - characters across. Default 120 (sweet spot ~80-140)
+  [ ] Style dropdown         - Full colour / Blue glow / Retro green
+  [ ] Glyph mode dropdown    - Characters / LED dots (same size, colour only) /
+                               Halftone dots (size from brightness). Dots use square cells,
+                               so ~2x the cells - may default to ~90 across in dot mode
+  [ ] Animation style        - Typewriter / Matrix rain / Glitch / Colour wave / Mouse ripple (maybe)
+  [ ] Speed slider
+  [ ] Glow + scanline/streak overlay (the look from the blue head example)
+
+Performance:
+  [ ] Cap at ~10-15 fps so it doesn't eat CPU all day
+
+
+2. ANIMATION SYSTEM
+-------------------
+  [ ] Flipbook frames        - several frames + timing per frame (e.g. blinking eye:
+                               open 3s, half, closed, half, loop)
+  [ ] GIFs -> ASCII          - every GIF frame becomes an ASCII frame, plays in a loop
+  [ ] Effect masks           - draw the scene once, then mark which cells move and how:
+                                 g = grass sways   ( , ' ` / )
+                                 t = tree sways
+                                 s = star twinkles ( * . + )
+                                 w = water ripples
+                               (this is the medieval swaying-scene feature)
+  [ ] Global effects         - Matrix rain intro, colour wave, glitch - work on ANY art
+  [ ] Season cycle           - scene palette slowly shifts summer -> autumn -> winter
+                               (idea inspired by @dwcminh.ascii - idea only, no copying)
+  [ ] Swinging sprites       - objects that rotate back and forth (pendulum = sin(t))
+
+
+3. PYTHON CONVERTER (tools/)
+----------------------------
+  [ ] Image  -> ASCII frame file
+  [ ] GIF    -> ASCII frames (all frames + their durations)
+  [ ] Colour per character, chunky resolution (so it obviously reads as ASCII)
+
+
+4. THE EDITOR (phase 2 - separate web app, same repo)
+-----------------------------------------------------
+Hosted on GitHub Pages (decided). Maybe installable app (PWA) later.
+Tools:
+  [ ] Brush        - paint colour, editor picks the character from brightness, live
+  [ ] Char brush   - stamp a specific character ( /\ ~ etc. )
+  [ ] Fill
+  [ ] Eraser
+  [ ] Effect brush - paint "sway"/"twinkle"/"ripple" onto areas (makes effect masks easy)
+  [ ] Colour palette + brush size
+Animation:
+  [ ] Frames bar (add / switch frames)
+  [ ] Onion skin (see previous frame faintly underneath)
+  [ ] Play preview + frame speed
+Files:
+  [ ] Save / Load one file per artwork (e.g. medieval-night.json)
+  [ ] Save straight into the wallpaper's art/ folder (pick folder once, remembers it)
+  [ ] Fallback: download the file
+Later (v2):
+  [ ] Full flipbook animation of your own drawings
+
+
+5. SHARED CORE (core/)
+----------------------
+  [ ] One rendering engine used by BOTH the wallpaper and the editor
+      -> what you see in the editor = exactly what's on your desktop
+
+
+6. REPO LAYOUT
+--------------
+glyphscape/
+  core/        shared renderer + effects
+  wallpaper/   Wallpaper Engine wallpaper
+  editor/      paint app
+  tools/       Python converter
+  art/         presets + your own art files
+
+
+7. PUBLIC / CV STUFF
+--------------------
+  [ ] README with demo GIF at the top, features, Wallpaper Engine install steps
+  [ ] Live demo + editor on GitHub Pages (link right in the repo)
+  [ ] MIT licence
+  [ ] Only shareable art in the repo: your own art, your own photos (hiking pics),
+      or credited ASCII art (keep artist initials). No copyrighted GIFs/memes/anime.
+
+
+8. BUILD ORDER
+--------------
+  1. Static preset showing on the desktop
+  2. Flipbook animation (blinking eye)
+  3. Python image/GIF converter
+  4. Effect masks (medieval scene)
+  5. Global effects, colour styles, glow
+  6. Editor (phase 2)
+  7. GitHub Pages demo + README polish
+
+
+9. DROPPED / MAYBE LATER
+------------------------
+  x  Typed-word fallback (dropped)
+  x  "Art code" paste box (dropped - files in art/ folder instead)
+  x  AI "describe a scene" generation (needs paid API + key in wallpaper = bad)
+  ?  Proper desktop app (Electron/Tauri) - only if ever needed
+  ?  Steam Workshop upload - not needed, it's for you + GitHub
+
+
+10. THINGS TO TEST EARLY
+------------------------
+  - Does Wallpaper Engine handle thousands of characters redrawing smoothly?
+  - Does mouse input reach web wallpapers?
+  - How does the file picker pass the image path to JS?
+  - Does the wallpaper pick up new/changed art files, or need a reload?
+  (the research report will answer most of these)

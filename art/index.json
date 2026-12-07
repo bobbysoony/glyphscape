@@ -1,0 +1,5 @@
+{
+  "presets": [
+    { "id": "mountain-night", "name": "Mountain night", "file": "mountain-night.json" }
+  ]
+}

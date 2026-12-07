@@ -1,0 +1,16 @@
+# build output and local-only files
+dist/
+local-art/
+.venv/
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# editors / OS
+.vscode/
+.DS_Store
+Thumbs.db
