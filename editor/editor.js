@@ -49,7 +49,7 @@ function fromJSON(j) {
 }
 
 // ---------- state ----------
-let doc = blankDoc(80, 24);
+let doc = blankDoc(120, 34);   // the wallpaper's default detail, so an imported picture fills the screen
 let cur = 0, playing = false, colourKey = 'a', currentTool = 'brush', lastTool = 'brush';
 let zoom = 0;   // CSS pixels per cell width; 0 = fit the window
 const undo = [];
@@ -287,7 +287,7 @@ function setDoc(d) {
   renderPalette(); render();
 }
 
-$('new').onclick = () => { snapshot(); zoom = 0; $('newMenu').open = false; setDoc(blankDoc(Math.max(1, Math.round(+$('newCols').value) || 80), Math.max(1, Math.round(+$('newRows').value) || 24))); };
+$('new').onclick = () => { snapshot(); zoom = 0; $('newMenu').open = false; setDoc(blankDoc(Math.max(1, Math.round(+$('newCols').value) || 120), Math.max(1, Math.round(+$('newRows').value) || 34))); };
 $('load').onclick = () => $('fileJson').click();
 $('fileJson').onchange = async e => {
   const file = e.target.files[0]; e.target.value = '';
@@ -314,8 +314,10 @@ $('save').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
-// Save straight into an art/ folder (Chromium only). The folder handle is kept in IndexedDB,
-// so you pick the folder once; the browser may still ask again for permission after a restart.
+// Save to wallpaper (Chromium only): writes the art into the wallpaper's art/ folder and marks it as
+// the latest, and the running wallpaper picks it up within 2 s. You pick the folder once (dist/wallpaper,
+// which build.py --link connects to Wallpaper Engine); the handle is kept in IndexedDB, and the browser
+// may ask again for permission after a restart.
 if (!('showDirectoryPicker' in window)) $('saveFolder').hidden = true;
 $('saveFolder').onclick = async () => {
   try {
@@ -324,16 +326,18 @@ $('saveFolder').onclick = async () => {
       dir = await showDirectoryPicker({ id: 'glyphscape-art', mode: 'readwrite' });
       await kv('put', 'artDir', dir);
     }
+    // Picking the wallpaper folder or its art/ folder both work
+    const art = await dir.getDirectoryHandle('art').catch(() => dir);
     const file = `${slug()}.json`;
-    await writeFile(dir, file, fileText());
-    // A wallpaper can't list its own folder, so the manifest has to name every preset
+    await writeFile(art, file, fileText());
+    // A wallpaper can't list its own folder, so the manifest has to name every preset.
+    // It's written last and changes on every save (saved), which is what tells the wallpaper to reload.
     let manifest = { presets: [] };
-    try { manifest = JSON.parse(await (await (await dir.getFileHandle('index.json')).getFile()).text()); } catch { /* no manifest yet */ }
-    if (!manifest.presets.some(p => p.file === file)) {
-      manifest.presets.push({ id: slug(), name: doc.name || slug(), file });
-      await writeFile(dir, 'index.json', JSON.stringify(manifest, null, 2) + '\n');
-    }
-    status(`Saved ${file} to ${dir.name}/`);
+    try { manifest = JSON.parse(await (await (await art.getFileHandle('index.json')).getFile()).text()); } catch { /* no manifest yet */ }
+    if (!manifest.presets.some(p => p.file === file)) manifest.presets.push({ id: slug(), name: doc.name || slug(), file });
+    Object.assign(manifest, { latest: manifest.presets.find(p => p.file === file).id, saved: new Date().toISOString() });
+    await writeFile(art, 'index.json', JSON.stringify(manifest, null, 2) + '\n');
+    status(`Saved ${file}. It's on your wallpaper now.`);
   } catch (err) {
     if (err.name !== 'AbortError') alertError(`Couldn't save: ${err.message}`);
   }

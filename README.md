@@ -11,7 +11,7 @@ glyphscape is an animated, coloured ASCII-art wallpaper for [Wallpaper Engine](h
 - **Effect masks:** paint which cells sway (grass, trees), twinkle (stars) or ripple (water).
 - **Animations:** Typewriter, Matrix rain, Glitch and Colour wave, on any art. Click the desktop to send a ripple through it.
 - **Looks:** full colour, blue glow or retro green, glow and scanlines, and character, LED-dot or halftone-dot glyphs.
-- **Editor:** colour brush (it picks the glyph from the colour's brightness), char brush, fill, eraser, effect brush, palette, frames with onion skin, play preview, undo, image import, and save straight into the `art/` folder.
+- **Editor:** colour brush (it picks the glyph from the colour's brightness), char brush, fill, eraser, effect brush, palette, frames with onion skin, play preview, undo, image import, and one-click save to your wallpaper.
 
 ## How it works
 
@@ -33,28 +33,38 @@ art/         presets + index.json manifest (a wallpaper can't list its own folde
 fonts/       JetBrains Mono (OFL)
 tools/       Python image/GIF converter
 docs/        research notes, feature list, demo GIF
-build.py     builds a clean dist/wallpaper/ for Wallpaper Engine
+build.py     builds dist/wallpaper/ (+ project.json) and links it into Wallpaper Engine
 ```
 
 ## Run it
 
 **In a browser:** open the repo folder in VS Code and start Live Server. Then open `/demo/` for the demo, `/editor/` for the editor, or `/wallpaper/` for the bare wallpaper.
 
-**In Wallpaper Engine:**
+**In Wallpaper Engine (one-time setup):**
 
 ```
-python build.py
+python build.py --link
 ```
 
-Then drag `dist/wallpaper/index.html` onto **Create Wallpaper**. Wallpaper Engine copies it into its `projects\myprojects\` folder. To update it later, pass that folder: `python build.py "<path to myprojects\your-wallpaper>"`.
+This builds `dist/wallpaper/` and links it into Wallpaper Engine's `projects\myprojects\glyphscape` folder (a Windows junction, no admin needed). It finds Wallpaper Engine in your Steam libraries; if it can't, pass the `myprojects` folder: `python build.py --link "<path to myprojects>"`. Restart Wallpaper Engine once, and **glyphscape** is in your wallpaper list with all its settings already there. Because it's a link, not a copy, later `python build.py` runs and editor saves show up without copying anything.
 
-Settings (add each one in Wallpaper Engine via **Edit > Change Project settings > Add Property**, using these exact keys and values):
+**Put a photo or GIF on your wallpaper:**
+
+1. Open the editor, click **Import image…** and pick the photo or GIF.
+2. Click **Save to wallpaper**. The first time only, pick the `dist/wallpaper` folder (Chrome/Edge).
+3. The wallpaper switches to it within 2 seconds (its **Art** setting defaults to *Latest saved from the editor*).
+
+Or skip the editor: in Wallpaper Engine, set **Or pick a picture / GIF** to any file. It's converted live; clear it to go back.
+
+The editor can't save into `myprojects` itself, because Chrome refuses to write anywhere under Program Files, where Steam usually lives. That's why the link exists.
+
+Settings (`build.py` writes them into `project.json`, so they appear in Wallpaper Engine's panel by themselves):
 
 | Key | Type | Values |
 |---|---|---|
-| `preset` | combo | `mountain-night`, `blinking-eye`, `medieval-night` |
+| `preset` | combo | `latest` (last editor save), `mountain-night`, `blinking-eye`, `medieval-night` |
 | `image` | file | any image or animated GIF (overrides the preset; clear it to go back) |
-| `detail` | slider | default 120 (characters across). Set the slider's max as high as you like; past about 400 glyphs get too small to read |
+| `detail` | slider | default 120 (characters across), up to 1000. Past about 400 glyphs get too small to read |
 | `style` | combo | `full`, `blue`, `green` |
 | `glyphs` | combo | `chars`, `led`, `halftone` |
 | `animation` | combo | `none`, `typewriter`, `rain`, `glitch`, `wave` |
@@ -69,7 +79,7 @@ The repo root has an `index.html` that redirects to `demo/`. To publish, go to *
 
 ## Make your own art
 
-**Editor:** open `/editor/`. Paint, add frames, and paint effects with the effect brush (`g` grass, `t` tree, `s` star, `w` water). **Save to art folder** (Chrome/Edge) writes the file and adds it to `art/index.json`. Elsewhere, **Download** it and drop it into `art/`.
+**Editor:** open `/editor/`. Paint, add frames, and paint effects with the effect brush (`g` grass, `t` tree, `s` star, `w` water). **Save to wallpaper** (Chrome/Edge) writes the file, adds it to `art/index.json` and makes it the wallpaper's latest art. Pick `dist/wallpaper` to put it on your desktop, or the repo's `art/` folder to add a preset. Elsewhere, **Download** it and drop it into `art/`.
 
 **Converter:** for photos and GIFs:
 

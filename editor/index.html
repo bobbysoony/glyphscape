@@ -12,15 +12,15 @@
     <details class="menu" id="newMenu">
       <summary>New</summary>
       <div class="popover">
-        <label>Width <input id="newCols" type="number" min="1" value="80"> cells</label>
-        <label>Height <input id="newRows" type="number" min="1" value="24"> cells</label>
+        <label>Width <input id="newCols" type="number" min="1" value="120"> cells</label>
+        <label>Height <input id="newRows" type="number" min="1" value="34"> cells</label>
         <button id="new" class="primary">Create canvas</button>
       </div>
     </details>
     <button id="load">Open…</button>
     <button id="import" title="Convert a picture or GIF into ASCII at the current size">Import image…</button>
-    <button id="save">Download</button>
-    <button id="saveFolder" title="Writes the art file and adds it to art/index.json in a folder you pick once">Save to art folder</button>
+    <button id="save" title="Download the art file">Download</button>
+    <button id="saveFolder" class="primary" title="Puts this art on your Wallpaper Engine wallpaper. The first time, pick the dist/wallpaper folder">Save to wallpaper</button>
     <input id="name" class="doc-name" placeholder="Untitled" aria-label="Artwork name">
     <a class="demo-link" href="../demo/">Open demo ↗</a>
     <input id="fileJson" type="file" accept=".json,application/json" hidden>

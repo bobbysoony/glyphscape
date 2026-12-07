@@ -30,4 +30,8 @@ createApp({
   canvas: document.getElementById('screen'),
   glow: document.getElementById('glow'),
   scanlines: document.getElementById('scanlines'),
-}).then(a => { app = a; return app.apply(pending); }).catch(showError);
+}).then(a => {
+  app = a;
+  setInterval(app.refresh, 2000);   // picks up 'Save to wallpaper' from the editor within 2 s
+  return app.apply(pending);
+}).catch(showError);
