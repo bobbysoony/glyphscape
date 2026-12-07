@@ -7,68 +7,95 @@
   <link rel="stylesheet" href="./editor.css">
 </head>
 <body>
-  <header class="bar">
-    <strong>glyphscape editor</strong>
-    <input id="name" placeholder="Artwork name" aria-label="Artwork name">
-    <span class="group">
-      <input id="newCols" type="number" min="8" max="240" value="80" aria-label="Columns"> ×
-      <input id="newRows" type="number" min="4" max="120" value="24" aria-label="Rows">
-      <button id="new">New</button>
-    </span>
+  <header class="menubar">
+    <span class="logo">glyphscape</span>
+    <details class="menu" id="newMenu">
+      <summary>New</summary>
+      <div class="popover">
+        <label>Width <input id="newCols" type="number" min="8" max="240" value="80"> cells</label>
+        <label>Height <input id="newRows" type="number" min="4" max="120" value="24"> cells</label>
+        <button id="new" class="primary">Create canvas</button>
+      </div>
+    </details>
     <button id="load">Open…</button>
-    <button id="import" title="Convert a picture into ASCII at the current size">Import image…</button>
+    <button id="import" title="Convert a picture or GIF into ASCII at the current size">Import image…</button>
     <button id="save">Download</button>
     <button id="saveFolder" title="Writes the art file and adds it to art/index.json in a folder you pick once">Save to art folder</button>
-    <a href="../demo/">Demo</a>
-    <span id="status" role="status" aria-live="polite"></span>
+    <input id="name" class="doc-name" placeholder="Untitled" aria-label="Artwork name">
+    <a class="demo-link" href="../demo/">Open demo ↗</a>
     <input id="fileJson" type="file" accept=".json,application/json" hidden>
     <input id="fileImage" type="file" accept="image/*" hidden>
   </header>
 
-  <aside class="tools">
-    <fieldset id="toolset">
-      <legend>Tool</legend>
-      <label><input type="radio" name="tool" value="brush" checked> Colour brush <kbd>B</kbd></label>
-      <label><input type="radio" name="tool" value="char"> Char brush <kbd>C</kbd></label>
-      <label><input type="radio" name="tool" value="fill"> Fill <kbd>F</kbd></label>
-      <label><input type="radio" name="tool" value="erase"> Eraser <kbd>E</kbd></label>
-      <label><input type="radio" name="tool" value="fx"> Effect brush <kbd>X</kbd></label>
-    </fieldset>
-    <label>Size <input id="size" type="range" min="1" max="6" value="1"></label>
-    <label>Char <input id="char" maxlength="2" value="#" aria-label="Character to paint"></label>
-    <label>Effect
-      <select id="effect">
-        <option value=" ">(clear)</option>
-        <option value="g">g · grass sway</option>
-        <option value="t">t · tree sway</option>
-        <option value="s">s · star twinkle</option>
-        <option value="w">w · water ripple</option>
-      </select>
-    </label>
-    <fieldset>
-      <legend>Palette</legend>
-      <div id="palette" class="palette"></div>
-      <label>Selected <input id="colour" type="color" value="#ffffff"></label>
-      <button id="addColour">Add colour</button>
-    </fieldset>
-    <label>Background <input id="bg" type="color" value="#05070f"></label>
-    <p class="hint">Colour brush picks the glyph from the colour's brightness. Ctrl+Z undoes.</p>
-  </aside>
+  <nav class="toolbar" aria-label="Tools">
+    <button class="tool" data-tool="brush" title="Colour brush (B): paints colour, picks the glyph from its brightness"><span aria-hidden="true">🖌</span><span class="sr">Colour brush</span></button>
+    <button class="tool" data-tool="char" title="Char brush (C): stamps the character you choose"><span aria-hidden="true" class="glyph">A</span><span class="sr">Char brush</span></button>
+    <button class="tool" data-tool="fill" title="Fill (F)"><span aria-hidden="true">🪣</span><span class="sr">Fill</span></button>
+    <button class="tool" data-tool="erase" title="Eraser (E)"><span aria-hidden="true">⌫</span><span class="sr">Eraser</span></button>
+    <button class="tool" data-tool="pick" title="Colour picker (I): copies a cell's colour and character"><span aria-hidden="true">⊙</span><span class="sr">Colour picker</span></button>
+    <button class="tool" data-tool="fx" title="Effect brush (X): paints where grass sways, stars twinkle, water ripples"><span aria-hidden="true">✦</span><span class="sr">Effect brush</span></button>
+    <hr>
+    <button id="undo" title="Undo (Ctrl+Z)"><span aria-hidden="true">↶</span><span class="sr">Undo</span></button>
+    <hr>
+    <button id="zoomIn" title="Zoom in (+)"><span aria-hidden="true">＋</span><span class="sr">Zoom in</span></button>
+    <button id="zoomOut" title="Zoom out (−)"><span aria-hidden="true">－</span><span class="sr">Zoom out</span></button>
+    <button id="zoomFit" title="Fit to window (0)"><span aria-hidden="true">⤢</span><span class="sr">Fit to window</span></button>
+  </nav>
 
-  <main class="stage">
-    <canvas id="canvas"></canvas>
-    <canvas id="onion"></canvas>
+  <main class="workspace" id="workspace">
+    <div class="artboard" id="artboard">
+      <canvas id="canvas"></canvas>
+      <canvas id="onion"></canvas>
+      <div id="cursor" class="brush-cursor" hidden></div>
+    </div>
   </main>
 
-  <footer class="bar frames">
+  <aside class="panel">
+    <section>
+      <h2>Colour</h2>
+      <div class="current">
+        <div id="swatch" class="swatch" title="What the brush paints"></div>
+        <label class="pick">Edit <input id="colour" type="color" value="#ffffff"></label>
+      </div>
+      <div id="palette" class="palette" role="group" aria-label="Palette"></div>
+      <button id="addColour" class="wide">+ Add colour</button>
+      <label class="row">Background <input id="bg" type="color" value="#05070f"></label>
+    </section>
+    <section>
+      <h2>Brush</h2>
+      <label class="row">Size <input id="size" type="range" min="1" max="6" value="1"><output id="sizeOut">1</output></label>
+      <label class="row">Character <input id="char" maxlength="2" value="#" aria-label="Character to paint"></label>
+      <label class="row">Effect
+        <select id="effect">
+          <option value=" ">(clear)</option>
+          <option value="g">grass sway</option>
+          <option value="t">tree sway</option>
+          <option value="s">star twinkle</option>
+          <option value="w">water ripple</option>
+        </select>
+      </label>
+      <p class="hint">The colour brush picks the glyph from the colour's brightness. The char brush and fill use the character above.</p>
+    </section>
+  </aside>
+
+  <footer class="timeline">
+    <span class="label">Frames</span>
     <span id="frameList" class="frame-list"></span>
     <button id="addFrame" title="Add a blank frame">+ Blank</button>
     <button id="dupFrame" title="Copy this frame">+ Copy</button>
     <button id="delFrame">Delete</button>
     <label>Duration <input id="ms" type="number" min="20" step="10" value="500"> ms</label>
     <label><input id="onionOn" type="checkbox" checked> Onion skin</label>
-    <button id="play">▶ Play</button>
+    <button id="play" class="primary">▶ Play</button>
   </footer>
+
+  <div class="statusbar">
+    <span id="toolName">Colour brush</span>
+    <span id="pos">–</span>
+    <span id="size2"></span>
+    <span id="zoomPct"></span>
+    <span id="status" role="status" aria-live="polite"></span>
+  </div>
   <script type="module" src="./editor.js"></script>
 </body>
 </html>

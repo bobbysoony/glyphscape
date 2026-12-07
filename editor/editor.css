@@ -1,33 +1,80 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
-  display: grid; grid-template: auto 1fr auto / 220px 1fr; height: 100vh;
-  background: #0a0e1a; color: #cfd8ff; font: 13px/1.4 system-ui, sans-serif;
+  display: grid; height: 100vh; overflow: hidden;
+  grid-template: "menu menu menu" auto "tools work panel" 1fr "time time time" auto "status status status" auto / 52px 1fr 240px;
+  background: #0b0f1c; color: #d6ddff; font: 13px/1.4 system-ui, sans-serif;
 }
-button, input, select { font: inherit; color: inherit; background: #141b2e; border: 1px solid #2c3a5e; border-radius: 4px; padding: 3px 8px; }
+button, input, select { font: inherit; color: inherit; background: #182036; border: 1px solid #2a3556; border-radius: 6px; padding: 4px 10px; }
 button { cursor: pointer; }
-button:hover { border-color: #5d7cc4; }
-button[aria-pressed=true] { background: #2c3a5e; }
-a { color: #8fb2ff; }
-.bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: #0f1424; border-bottom: 1px solid #1d2640; }
-.bar .group { display: inline-flex; align-items: center; gap: 4px; }
-.bar input[type=number] { width: 64px; }
-.tools { padding: 10px 12px; border-right: 1px solid #1d2640; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-.tools fieldset { border: 1px solid #1d2640; border-radius: 6px; margin: 0; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
-.tools label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.tools fieldset label { justify-content: flex-start; }
-.tools #char { width: 48px; text-align: center; font-family: monospace; }
-.tools select { width: 130px; }
-kbd { margin-left: auto; opacity: 0.5; font-size: 11px; }
-.palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.palette button { aspect-ratio: 1; padding: 0; border: 2px solid transparent; }
-.palette button[aria-pressed=true] { border-color: #fff; }
-.hint { opacity: 0.6; font-size: 12px; margin: 0; }
-.stage { position: relative; overflow: hidden; }
-.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+button:hover { border-color: #5d7cc4; background: #1e2843; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: #3553a8; border-color: #4a6ad0; }
+a { color: #8fb2ff; text-decoration: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Menu bar */
+.menubar { grid-area: menu; display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #10162a; border-bottom: 1px solid #1f2945; }
+.logo { font: 600 14px "JetBrains Mono", monospace; margin-right: 8px; color: #fff; }
+.menubar > button, .menu > summary { background: none; border-color: transparent; }
+.menubar > button:hover, .menu > summary:hover { background: #1e2843; }
+.menu { position: relative; }
+.menu > summary { list-style: none; cursor: pointer; padding: 4px 10px; border: 1px solid transparent; border-radius: 6px; }
+.menu > summary::-webkit-details-marker { display: none; }
+.popover { position: absolute; top: 110%; left: 0; z-index: 5; display: grid; gap: 8px; padding: 12px; width: 220px; background: #141b30; border: 1px solid #2a3556; border-radius: 8px; box-shadow: 0 8px 24px #0008; }
+.popover label { display: flex; align-items: center; gap: 6px; }
+.popover input { width: 70px; }
+.doc-name { margin-left: auto; width: 200px; background: #0b0f1c; text-align: center; }
+.demo-link { margin-left: 10px; }
+
+/* Tool strip */
+.toolbar { grid-area: tools; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; background: #10162a; border-right: 1px solid #1f2945; }
+.toolbar button { width: 38px; height: 38px; padding: 0; font-size: 18px; line-height: 1; background: none; border-color: transparent; }
+.toolbar button:hover { background: #1e2843; }
+.toolbar button[aria-pressed=true] { background: #3553a8; border-color: #6a8ae8; }
+.toolbar .glyph { font: 700 18px "JetBrains Mono", monospace; }
+.toolbar hr { width: 28px; border: 0; border-top: 1px solid #26304f; margin: 4px 0; }
+
+/* Workspace: the art sits on it like a sheet of paper */
+.workspace {
+  grid-area: work; overflow: auto; display: grid; place-items: center; padding: 32px;
+  background: #1a1f2e radial-gradient(#262d42 1px, transparent 1px) 0 0 / 16px 16px;
+}
+.artboard { position: relative; box-shadow: 0 0 0 1px #000, 0 10px 40px #000a; }
+.artboard canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #canvas { cursor: crosshair; }
-/* Onion skin: the previous frame, faint, on top. Screen blending keeps the dark background invisible. */
 #onion { pointer-events: none; opacity: 0.3; mix-blend-mode: screen; }
-.frames { border-top: 1px solid #1d2640; border-bottom: 0; }
-.frame-list { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.frames input[type=number] { width: 70px; }
+.brush-cursor { position: fixed; pointer-events: none; border: 1px solid #fff; box-shadow: 0 0 0 1px #000; z-index: 3; }
+
+/* Right panel */
+.panel { grid-area: panel; overflow-y: auto; background: #10162a; border-left: 1px solid #1f2945; }
+.panel section { padding: 12px 14px; border-bottom: 1px solid #1f2945; display: grid; gap: 8px; }
+.panel h2 { margin: 0; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #8894bd; }
+.current { display: flex; align-items: center; gap: 10px; }
+.swatch { width: 56px; height: 56px; border-radius: 8px; border: 1px solid #2a3556; display: grid; place-items: center; font: 700 30px "JetBrains Mono", monospace; }
+.pick { display: flex; align-items: center; gap: 6px; }
+.pick input { width: 44px; height: 30px; padding: 2px; }
+.palette { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.palette button { aspect-ratio: 1; padding: 0; border: 2px solid #0006; border-radius: 4px; }
+.palette button[aria-pressed=true] { border-color: #fff; box-shadow: 0 0 0 1px #000; }
+.wide { width: 100%; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.row input[type=range] { flex: 1; }
+.row input[type=color] { width: 44px; height: 28px; padding: 2px; }
+#char { width: 52px; text-align: center; font: 16px "JetBrains Mono", monospace; }
+#effect { width: 130px; }
+.hint { margin: 0; color: #7d88ad; font-size: 12px; }
+
+/* Frames timeline */
+.timeline { grid-area: time; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: #10162a; border-top: 1px solid #1f2945; }
+.timeline .label { color: #8894bd; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.frame-list { display: inline-flex; gap: 6px; overflow-x: auto; max-width: 50vw; }
+.frame-list button { display: grid; gap: 2px; padding: 4px; font-size: 11px; text-align: center; }
+.frame-list button[aria-pressed=true] { border-color: #6a8ae8; background: #22305a; }
+.frame-list canvas { width: 64px; height: 36px; image-rendering: pixelated; display: block; border-radius: 3px; }
+.timeline input[type=number] { width: 70px; }
+.timeline label { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Status bar */
+.statusbar { grid-area: status; display: flex; gap: 18px; padding: 3px 12px; font-size: 12px; color: #8894bd; background: #0b0f1c; border-top: 1px solid #1f2945; }
+#status { margin-left: auto; color: #ffd27a; }

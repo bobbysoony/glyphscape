@@ -131,6 +131,16 @@ export function createRenderer(canvas, { glow = null } = {}) {
       const x = Math.floor((px - grid.offX) / grid.cellW) - grid.artX, y = Math.floor((py - grid.offY) / grid.cellH) - grid.artY;
       return x >= 0 && y >= 0 && x < art.cols && y < art.rows ? { x, y } : null;
     },
+    // Art cell -> its box in client (CSS) pixels. The editor uses it to draw the brush outline.
+    cellBox(x, y) {
+      if (!grid) return null;
+      const r = canvas.getBoundingClientRect(), k = r.width / canvas.width;
+      return {
+        left: r.left + (grid.offX + (x + grid.artX) * grid.cellW) * k,
+        top: r.top + (grid.offY + (y + grid.artY) * grid.cellH) * k,
+        width: grid.cellW * k, height: grid.cellH * k,
+      };
+    },
     ripple(clientX, clientY) {
       const c = this.cellAt(clientX, clientY);
       if (c) ripples.push({ ...c, t: elapsed(performance.now()) * opts.speed });

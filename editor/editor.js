@@ -50,9 +50,11 @@ function fromJSON(j) {
 
 // ---------- state ----------
 let doc = blankDoc(80, 24);
-let cur = 0, playing = false, colourKey = 'a';
+let cur = 0, playing = false, colourKey = 'a', currentTool = 'brush', lastTool = 'brush';
+let zoom = 0;   // CSS pixels per cell width; 0 = fit the window
 const undo = [];
-const tool = () => document.querySelector('input[name=tool]:checked').value;
+const tool = () => currentTool;
+const TOOL_NAMES = { brush: 'Colour brush', char: 'Char brush', fill: 'Fill', erase: 'Eraser', pick: 'Colour picker', fx: 'Effect brush' };
 const cols = () => doc.fx[0].length, rows = () => doc.fx.length;
 const frame = () => doc.frames[cur];
 
@@ -61,11 +63,26 @@ const canvas = $('canvas'), onionCanvas = $('onion');
 const view = createRenderer(canvas), onion = createRenderer(onionCanvas);
 
 // ---------- drawing ----------
+// The artboard is sized to the art exactly, like a canvas in a paint app. Cells are 1:2,
+// and the renderer is told the art's own width, so each cell lands on whole pixels.
+const fitZoom = () => {
+  const ws = $('workspace');
+  return Math.max(2, Math.min((ws.clientWidth - 64) / Math.max(cols(), 20), (ws.clientHeight - 64) / (rows() * 2)));
+};
+function sizeArtboard() {
+  // Snap to whole device pixels per cell (the renderer caps DPR at 1.5), so the board has no empty margin
+  const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  const z = Math.max(2, Math.floor((zoom || fitZoom()) * dpr)) / dpr;
+  $('artboard').style.width = `${Math.round(Math.max(cols(), 20) * z)}px`;
+  $('artboard').style.height = `${Math.ceil(rows() * z * 2) + 2}px`;
+  $('zoomPct').textContent = `${Math.round(z * 10)}%`;   // 100% = 10 px cells
+  $('size2').textContent = `${cols()} × ${rows()}`;
+}
+
 function render() {
-  // Fit the whole artwork: cells are about twice as tall as wide, so the height can be the limit
-  const fit = Math.max(cols() + 2, Math.ceil((rows() + 1) * 2 * canvas.clientWidth / canvas.clientHeight));
-  view.setCols(fit);
-  onion.setCols(fit);
+  sizeArtboard();
+  view.setCols(cols());
+  onion.setCols(cols());
   view.setOptions({ playing });
   let shown;
   if (playing) shown = toJSON(doc);
@@ -76,6 +93,16 @@ function render() {
   onionCanvas.hidden = !showOnion;
   if (showOnion) { onion.setOptions({ playing: false }); onion.setArt(parseArt(toJSON(doc, [{ ...doc.frames[cur - 1], ms: Infinity }]))); }
   renderFrames();
+  renderSwatch();
+}
+
+// The big swatch shows exactly what the current tool lays down: the glyph in its colour
+function renderSwatch() {
+  const hex = doc.palette[colourKey];
+  const glyph = tool() === 'brush' || (tool() === 'fill' && !$('char').value) ? glyphFor(luminance(hex)) : currentChar();
+  $('swatch').style.background = doc.bg;
+  $('swatch').style.color = hex;
+  $('swatch').textContent = tool() === 'erase' ? '' : glyph;
 }
 
 // Effect brush view: each painted effect shows as its key letter in pink, so the mask is visible
@@ -93,16 +120,31 @@ function renderPalette() {
     b.title = `${k}: ${hex}`;
     b.setAttribute('aria-label', `Colour ${hex}`);
     b.setAttribute('aria-pressed', k === colourKey);
-    b.onclick = () => { colourKey = k; $('colour').value = hex; renderPalette(); };
+    b.onclick = () => { colourKey = k; $('colour').value = hex; renderPalette(); renderSwatch(); };
     return b;
   }));
+}
+
+// Tiny preview of a frame: one pixel per cell (two tall, since cells are 1:2)
+function thumbnail(f) {
+  const c = document.createElement('canvas');
+  c.width = cols(); c.height = rows() * 2;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = doc.bg;
+  ctx.fillRect(0, 0, c.width, c.height);
+  f.fg.forEach((row, y) => row.forEach((k, x) => {
+    if (k === ' ' || f.chars[y][x] === ' ') return;
+    ctx.fillStyle = doc.palette[k];
+    ctx.fillRect(x, y * 2, 1, 2);
+  }));
+  return c;
 }
 
 function renderFrames() {
   $('frameList').replaceChildren(...doc.frames.map((f, i) => {
     const b = document.createElement('button');
-    b.textContent = i + 1;
-    b.title = `${f.ms} ms`;
+    b.append(thumbnail(f), `${i + 1} · ${f.ms}ms`);
+    b.setAttribute('aria-label', `Frame ${i + 1}, ${f.ms} ms`);
     b.setAttribute('aria-pressed', i === cur);
     b.onclick = () => { cur = i; $('ms').value = f.ms; render(); };
     return b;
@@ -119,6 +161,7 @@ function paintCell(x, y) {
   else if (t === 'char') { f.chars[y][x] = currentChar(); f.fg[y][x] = colourKey; }
   else if (t === 'erase') { f.chars[y][x] = ' '; f.fg[y][x] = ' '; }
   else if (t === 'fx') doc.fx[y][x] = $('effect').value;
+  else return;
   if (f.chars[y][x] === ' ') f.fg[y][x] = ' ';   // a blank cell needs no colour
 }
 const currentChar = () => [...$('char').value][0] ?? ' ';
@@ -153,14 +196,36 @@ canvas.addEventListener('pointerdown', e => {
   if (playing) return;
   const c = view.cellAt(e.clientX, e.clientY);
   if (!c) return;
+  if (tool() === 'pick') return pick(c);
   snapshot();
   if (tool() === 'fill') { fill(c); return render(); }
   painting = true; lastCell = '';
   canvas.setPointerCapture(e.pointerId);
   paintMove(e);
 });
-canvas.addEventListener('pointermove', paintMove);
+canvas.addEventListener('pointermove', e => { moveCursor(e); paintMove(e); });
 canvas.addEventListener('pointerup', () => { painting = false; });
+canvas.addEventListener('pointerleave', () => { $('cursor').hidden = true; $('pos').textContent = '–'; });
+
+// Brush outline under the mouse, the size of what the brush will cover
+function moveCursor(e) {
+  const c = !playing && view.cellAt(e.clientX, e.clientY);
+  $('cursor').hidden = !c;
+  if (!c) return;
+  $('pos').textContent = `x ${c.x}, y ${c.y}`;
+  const n = ['fill', 'pick'].includes(tool()) ? 1 : +$('size').value, o = Math.floor((n - 1) / 2);
+  const a = view.cellBox(c.x - o, c.y - o), b = view.cellBox(c.x - o + n - 1, c.y - o + n - 1);
+  Object.assign($('cursor').style, { left: `${a.left}px`, top: `${a.top}px`, width: `${b.left + b.width - a.left}px`, height: `${b.top + b.height - a.top}px` });
+}
+
+// Picker: copy a cell's colour and character, then go back to the tool you had
+function pick(c) {
+  const f = frame(), k = f.fg[c.y][c.x];
+  if (k !== ' ') { colourKey = k; $('colour').value = doc.palette[k]; $('char').value = f.chars[c.y][c.x]; }
+  setTool(lastTool === 'pick' ? 'brush' : lastTool);
+  renderPalette();
+}
+
 function paintMove(e) {
   if (!painting) return;
   const c = view.cellAt(e.clientX, e.clientY);
@@ -183,7 +248,30 @@ $('bg').addEventListener('input', e => { doc.bg = e.target.value; render(); });
 $('name').addEventListener('input', e => { doc.name = e.target.value; });
 $('ms').addEventListener('change', e => { frame().ms = Math.max(20, +e.target.value || 500); renderFrames(); });
 $('onionOn').addEventListener('change', render);
-$('toolset').addEventListener('change', render);
+$('size').addEventListener('input', e => { $('sizeOut').textContent = e.target.value; });
+$('char').addEventListener('input', renderSwatch);
+
+function setTool(t) {
+  if (t !== 'pick') lastTool = t;
+  else if (currentTool !== 'pick') lastTool = currentTool;
+  currentTool = t;
+  for (const b of document.querySelectorAll('.tool')) b.setAttribute('aria-pressed', b.dataset.tool === t);
+  $('toolName').textContent = TOOL_NAMES[t];
+  render();
+}
+for (const b of document.querySelectorAll('.tool')) b.onclick = () => setTool(b.dataset.tool);
+
+// Zoom: buttons, + / - / 0 keys, or Ctrl + mouse wheel
+const setZoom = z => { zoom = z && Math.min(60, Math.max(2, z)); render(); };
+$('zoomIn').onclick = () => setZoom((zoom || fitZoom()) * 1.25);
+$('zoomOut').onclick = () => setZoom((zoom || fitZoom()) / 1.25);
+$('zoomFit').onclick = () => setZoom(0);
+$('workspace').addEventListener('wheel', e => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  setZoom((zoom || fitZoom()) * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+}, { passive: false });
+$('undo').onclick = undoLast;
 
 $('addFrame').onclick = () => { snapshot(); doc.frames.splice(++cur, 0, { ms: frame().ms, chars: grid(cols(), rows()), fg: grid(cols(), rows()) }); render(); };
 $('dupFrame').onclick = () => { snapshot(); const f = frame(); doc.frames.splice(++cur, 0, { ms: f.ms, chars: copyGrid(f.chars), fg: copyGrid(f.fg) }); render(); };
@@ -200,7 +288,7 @@ function setDoc(d) {
   renderPalette(); render();
 }
 
-$('new').onclick = () => { snapshot(); setDoc(blankDoc(Math.max(8, +$('newCols').value), Math.max(4, +$('newRows').value))); };
+$('new').onclick = () => { snapshot(); zoom = 0; $('newMenu').open = false; setDoc(blankDoc(Math.max(8, +$('newCols').value), Math.max(4, +$('newRows').value))); };
 $('load').onclick = () => $('fileJson').click();
 $('fileJson').onchange = async e => {
   const file = e.target.files[0]; e.target.value = '';
@@ -281,17 +369,25 @@ function alertError(msg) { console.error(msg); status('⚠ ' + msg); }
 // ---------- keyboard ----------
 addEventListener('keydown', e => {
   if (e.target.matches('input:not([type=radio]):not([type=checkbox]), select')) return;
-  if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
-    e.preventDefault();
-    const prev = undo.pop();
-    if (prev) { const keep = cur; setDoc(fromJSON(JSON.parse(prev))); cur = Math.min(keep, doc.frames.length - 1); render(); }
-    return;
-  }
-  const t = { b: 'brush', c: 'char', f: 'fill', e: 'erase', x: 'fx' }[e.key.toLowerCase()];
-  if (t && !e.ctrlKey && !e.metaKey) { document.querySelector(`input[name=tool][value=${t}]`).checked = true; render(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); return undoLast(); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = { b: 'brush', c: 'char', f: 'fill', e: 'erase', i: 'pick', x: 'fx' }[e.key.toLowerCase()];
+  if (t) setTool(t);
+  else if (e.key === '+' || e.key === '=') $('zoomIn').click();
+  else if (e.key === '-') $('zoomOut').click();
+  else if (e.key === '0') $('zoomFit').click();
 });
+function undoLast() {
+  const prev = undo.pop();
+  if (!prev) return status('Nothing to undo');
+  const keep = cur;
+  setDoc(fromJSON(JSON.parse(prev)));
+  cur = Math.min(keep, doc.frames.length - 1);
+  render();
+}
 addEventListener('resize', render);
 
 setDoc(doc);
+setTool('brush');
 // Expose for tests and the console
 window.glyphscapeEditor = { get doc() { return doc; }, toJSON: () => toJSON(doc) };
