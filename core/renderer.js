@@ -26,7 +26,7 @@ export function createRenderer(canvas, { glow = null } = {}) {
     // Measure the real font so cell size matches the glyphs, not a guess
     ctx.font = `100px "${FONT_FAMILY}"`;
     const advance = ctx.measureText('M').width / 100;     // glyph width per 1px of font size
-    const cellW = Math.max(2, Math.floor(canvas.width / cols));
+    const cellW = Math.max(1, Math.floor(canvas.width / cols));   // past ~1 cell per device pixel the extra columns get cropped
     const fontSize = cellW / advance;
     const cellH = Math.round(fontSize * LINE_HEIGHT);
     const rows = Math.floor(canvas.height / cellH);
@@ -114,7 +114,7 @@ export function createRenderer(canvas, { glow = null } = {}) {
       next = { charIdx: new Uint8Array(n), colIdx: new Uint8Array(n) };
       restart();
     },
-    setCols(c) { cols = Math.max(20, Math.round(c)); render(); },
+    setCols(c) { cols = Math.max(1, Math.round(c) || 1); render(); },
     // style, mode, anim, speed, glow, playing. A new animation replays from the start.
     setOptions(o) {
       const replay = (o.anim !== undefined && o.anim !== opts.anim) || (o.playing !== undefined && o.playing !== opts.playing);

@@ -23,7 +23,7 @@ export async function createApp({ root, canvas, glow, scanlines }) {
       let src;
       try { src = await (await fetch(settings.image)).blob(); }
       catch { src = new Image(); src.src = settings.image; await src.decode(); }   // if WE blocks fetch outside the wallpaper folder, fall back to a still image
-      return parseArt(await fileToArt(src, settings.detail, settings.image));   // converted at the detail size, so it fits the grid
+      return parseArt(await fileToArt(src, Math.max(1, Math.round(settings.detail) || 1), settings.image));   // converted at the detail size, so it fits the grid
     }
     const entry = manifest.presets.find(p => p.id === settings.preset) ?? manifest.presets[0];
     return parseArt(await (await fetch(new URL(`art/${entry.file}`, root))).json());

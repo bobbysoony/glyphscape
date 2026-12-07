@@ -38,7 +38,7 @@ form.addEventListener('change', e => {
     imageUrl = el.files[0] ? URL.createObjectURL(el.files[0]) : '';
     return app.apply({ image: imageUrl });
   }
-  const value = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+  const value = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value;
   // Picking a preset drops your image, so the dropdown always does something
   if (el.name === 'preset') { form.elements.image.value = ''; return app.apply({ preset: value, image: '' }); }
   app.apply({ [el.name]: value });

@@ -59,7 +59,7 @@ a { color: #8fb2ff; text-decoration: none; }
 .palette button[aria-pressed=true] { border-color: #fff; box-shadow: 0 0 0 1px #000; }
 .wide { width: 100%; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.row input[type=range] { flex: 1; }
+.row input[type=number] { width: 70px; }
 .row input[type=color] { width: 44px; height: 28px; padding: 2px; }
 #char { width: 52px; text-align: center; font: 16px "JetBrains Mono", monospace; }
 #effect { width: 130px; }

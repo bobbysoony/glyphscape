@@ -54,11 +54,11 @@ Settings (add each one in Wallpaper Engine via **Edit > Change Project settings 
 |---|---|---|
 | `preset` | combo | `mountain-night`, `blinking-eye`, `medieval-night` |
 | `image` | file | any image or animated GIF (overrides the preset; clear it to go back) |
-| `detail` | slider | 60 to 200, default 120 (characters across) |
+| `detail` | slider | default 120 (characters across). Set the slider's max as high as you like; past about 400 glyphs get too small to read |
 | `style` | combo | `full`, `blue`, `green` |
 | `glyphs` | combo | `chars`, `led`, `halftone` |
 | `animation` | combo | `none`, `typewriter`, `rain`, `glitch`, `wave` |
-| `speed` | slider | 0.25 to 3, default 1 |
+| `speed` | slider | default 1 (0 freezes effects) |
 | `glow` | bool | default off |
 | `scanlines` | bool | default off |
 | `ripple` | bool | default on (click ripples) |

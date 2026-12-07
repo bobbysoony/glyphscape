@@ -12,8 +12,8 @@
     <details class="menu" id="newMenu">
       <summary>New</summary>
       <div class="popover">
-        <label>Width <input id="newCols" type="number" min="8" max="240" value="80"> cells</label>
-        <label>Height <input id="newRows" type="number" min="4" max="120" value="24"> cells</label>
+        <label>Width <input id="newCols" type="number" min="1" value="80"> cells</label>
+        <label>Height <input id="newRows" type="number" min="1" value="24"> cells</label>
         <button id="new" class="primary">Create canvas</button>
       </div>
     </details>
@@ -63,7 +63,7 @@
     </section>
     <section>
       <h2>Brush</h2>
-      <label class="row">Size <input id="size" type="range" min="1" max="6" value="1"><output id="sizeOut">1</output></label>
+      <label class="row">Size <input id="size" type="number" min="1" value="1" aria-label="Brush size in cells"></label>
       <label class="row">Character <input id="char" maxlength="2" value="#" aria-label="Character to paint"></label>
       <label class="row">Effect
         <select id="effect">

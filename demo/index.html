@@ -13,7 +13,7 @@
     }
     .panel h1 { font: 600 15px/1 "JetBrains Mono", monospace; margin: 0 0 10px; }
     .panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
-    .panel select, .panel input[type=range] { width: 130px; }
+    .panel select, .panel input[type=number] { width: 130px; }
     .panel input[type=file] { width: 130px; font-size: 11px; }
     .panel a { color: #8fb2ff; }
     .panel .links { margin-top: 10px; display: flex; justify-content: space-between; }
@@ -29,11 +29,11 @@
     <h1>glyphscape</h1>
     <label>Preset <select name="preset"></select></label>
     <label>Your image <input type="file" name="image" accept="image/*"></label>
-    <label>Detail <input type="range" name="detail" min="60" max="200" step="10"></label>
+    <label>Detail <input type="number" name="detail" min="1" step="10" title="Characters across. Any number; past about 400 the glyphs get too small to read"></label>
     <label>Style <select name="style"></select></label>
     <label>Glyphs <select name="glyphs"></select></label>
     <label>Animation <select name="animation"></select></label>
-    <label>Speed <input type="range" name="speed" min="0.25" max="3" step="0.25"></label>
+    <label>Speed <input type="number" name="speed" min="0" step="0.25"></label>
     <label>Glow <input type="checkbox" name="glow"></label>
     <label>Scanlines <input type="checkbox" name="scanlines"></label>
     <label>Click ripples <input type="checkbox" name="ripple"></label>

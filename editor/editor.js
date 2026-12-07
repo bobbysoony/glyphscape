@@ -67,13 +67,13 @@ const view = createRenderer(canvas), onion = createRenderer(onionCanvas);
 // and the renderer is told the art's own width, so each cell lands on whole pixels.
 const fitZoom = () => {
   const ws = $('workspace');
-  return Math.max(2, Math.min((ws.clientWidth - 64) / Math.max(cols(), 20), (ws.clientHeight - 64) / (rows() * 2)));
+  return Math.min((ws.clientWidth - 64) / cols(), (ws.clientHeight - 64) / (rows() * 2));
 };
 function sizeArtboard() {
   // Snap to whole device pixels per cell (the renderer caps DPR at 1.5), so the board has no empty margin
   const dpr = Math.min(devicePixelRatio || 1, 1.5);
-  const z = Math.max(2, Math.floor((zoom || fitZoom()) * dpr)) / dpr;
-  $('artboard').style.width = `${Math.round(Math.max(cols(), 20) * z)}px`;
+  const z = Math.max(1, Math.floor((zoom || fitZoom()) * dpr)) / dpr;
+  $('artboard').style.width = `${Math.round(cols() * z)}px`;
   $('artboard').style.height = `${Math.ceil(rows() * z * 2) + 2}px`;
   $('zoomPct').textContent = `${Math.round(z * 10)}%`;   // 100% = 10 px cells
   $('size2').textContent = `${cols()} × ${rows()}`;
@@ -167,7 +167,7 @@ function paintCell(x, y) {
 const currentChar = () => [...$('char').value][0] ?? ' ';
 
 function paintAt(c) {
-  const n = +$('size').value, o = Math.floor((n - 1) / 2);
+  const n = Math.max(1, Math.round(+$('size').value) || 1), o = Math.floor((n - 1) / 2);
   // shortcut: square brush only; a round one would need a distance check per cell
   for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) paintCell(c.x - o + dx, c.y - o + dy);
 }
@@ -213,7 +213,7 @@ function moveCursor(e) {
   $('cursor').hidden = !c;
   if (!c) return;
   $('pos').textContent = `x ${c.x}, y ${c.y}`;
-  const n = ['fill', 'pick'].includes(tool()) ? 1 : +$('size').value, o = Math.floor((n - 1) / 2);
+  const n = ['fill', 'pick'].includes(tool()) ? 1 : Math.max(1, Math.round(+$('size').value) || 1), o = Math.floor((n - 1) / 2);
   const a = view.cellBox(c.x - o, c.y - o), b = view.cellBox(c.x - o + n - 1, c.y - o + n - 1);
   Object.assign($('cursor').style, { left: `${a.left}px`, top: `${a.top}px`, width: `${b.left + b.width - a.left}px`, height: `${b.top + b.height - a.top}px` });
 }
@@ -248,7 +248,6 @@ $('bg').addEventListener('input', e => { doc.bg = e.target.value; render(); });
 $('name').addEventListener('input', e => { doc.name = e.target.value; });
 $('ms').addEventListener('change', e => { frame().ms = Math.max(20, +e.target.value || 500); renderFrames(); });
 $('onionOn').addEventListener('change', render);
-$('size').addEventListener('input', e => { $('sizeOut').textContent = e.target.value; });
 $('char').addEventListener('input', renderSwatch);
 
 function setTool(t) {
@@ -262,7 +261,7 @@ function setTool(t) {
 for (const b of document.querySelectorAll('.tool')) b.onclick = () => setTool(b.dataset.tool);
 
 // Zoom: buttons, + / - / 0 keys, or Ctrl + mouse wheel
-const setZoom = z => { zoom = z && Math.min(60, Math.max(2, z)); render(); };
+const setZoom = z => { zoom = z && Math.min(100, Math.max(0.5, z)); render(); };
 $('zoomIn').onclick = () => setZoom((zoom || fitZoom()) * 1.25);
 $('zoomOut').onclick = () => setZoom((zoom || fitZoom()) / 1.25);
 $('zoomFit').onclick = () => setZoom(0);
@@ -288,7 +287,7 @@ function setDoc(d) {
   renderPalette(); render();
 }
 
-$('new').onclick = () => { snapshot(); zoom = 0; $('newMenu').open = false; setDoc(blankDoc(Math.max(8, +$('newCols').value), Math.max(4, +$('newRows').value))); };
+$('new').onclick = () => { snapshot(); zoom = 0; $('newMenu').open = false; setDoc(blankDoc(Math.max(1, Math.round(+$('newCols').value) || 80), Math.max(1, Math.round(+$('newRows').value) || 24))); };
 $('load').onclick = () => $('fileJson').click();
 $('fileJson').onchange = async e => {
   const file = e.target.files[0]; e.target.value = '';
