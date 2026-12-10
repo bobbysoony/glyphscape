@@ -17,6 +17,7 @@
     .panel input[type=file] { width: 130px; font-size: 11px; }
     .panel a { color: #8fb2ff; }
     .panel .links { margin-top: 10px; display: flex; justify-content: space-between; }
+    .panel fieldset { border: 1px solid #2a3350; margin: 6px 0; padding: 4px 8px; } .panel legend { color: #8fb2ff; }
     .toggle { position: fixed; top: 14px; right: 18px; z-index: 3; background: none; border: 0; color: #8fb2ff; cursor: pointer; font: 18px monospace; }
   </style>
 </head>
@@ -37,6 +38,13 @@
     <label>Glow <input type="checkbox" name="glow"></label>
     <label>Scanlines <input type="checkbox" name="scanlines"></label>
     <label>Click ripples <input type="checkbox" name="ripple"></label>
+    <fieldset class="scene-only"><legend>The Watcher</legend>
+      <label>Clock <select name="clock"></select></label>
+      <label>Weather <select name="weather"></select></label>
+      <label>Season <select name="season"></select></label>
+      <label>Traffic <select name="traffic"></select></label>
+      <label>Dragons and raids <select name="events"></select></label>
+    </fieldset>
     <div class="links"><a href="../editor/">Open the editor</a><a href="https://github.com/bobbysoony/glyphscape">GitHub</a></div>
   </form>
   <script type="module" src="./main.js"></script>

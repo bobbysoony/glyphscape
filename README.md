@@ -13,6 +13,18 @@ glyphscape is an animated, coloured ASCII-art wallpaper for [Wallpaper Engine](h
 - **Looks:** full colour, blue glow or retro green, glow and scanlines, and character, LED-dot or halftone-dot glyphs.
 - **Editor:** colour brush (it picks the glyph from the colour's brightness), char brush, fill, eraser, effect brush, palette, frames with onion skin, play preview, undo, image import, and one-click save to your wallpaper.
 
+## The Watcher (living scene)
+
+The default preset is a whole living valley at 544x153 characters: a commander keeps watch on a hill by his campfire and tethered horse, above roads, a village and a castle.
+
+- **A real clock.** Sun, moon (with its real phase), stars, and window lights follow your local time and the calendar (day length, seasons, snow, autumn leaves, spring blossom). Or run it fast: 1 day per hour, 10 minutes or 2 minutes, or hold dawn, day, dusk or night.
+- **Weather** changes by itself in 4-hour spells: clear, cloudy, rain, storms with lightning, snow that settles, and valley fog where only the castle spires poke out. One shared wind drives grass, trees, clouds, smoke, rain, the windmill and every flag.
+- **The knight's routine.** He sits by the fire at night, watches the sunrise, walks to his horse (getting smaller as he goes), some days rides out and comes back. He ages over the months (greying, then white) until a successor takes over.
+- **Travellers with depth.** Walkers, riders, wagons, caravans, patrols and torch-bearers take random trips along the road network (gate, passes, village, edges), drawn bigger the nearer they are. Few at once, by design.
+- **Rare events.** Dragons and wyverns cross the sky, goblin raids get beaten back, and castle festivals bring lanterns, banners and fireworks.
+
+How it's built: everything in the scene was drawn as shaded shapes in Python (`tools/watcher/`) and converted to ASCII at several sizes (`art/watcher/*.json`). In the browser, `core/watcher/` works out the moment from the time (seeded, so the same minute always looks the same) and `core/glgrid.js` draws all ~83,000 cells in one WebGL pass, with each cell's glyph, colour, background and glow. Preview any moment at `/watcher/?t=2026-12-31T23:59` (also `clock=`, `weather=`, `season=`, `traffic=`, and `show=dragon|goblins|fireworks`). Rebuild the art with `python tools/watcher/bake_base.py` and `python tools/watcher/bake_sprites.py` (needs Pillow, NumPy and a JetBrains Mono .ttf, set by `GLYPH_FONT`).
+
 ## How it works
 
 - **Art is data, in layers.** Each artwork is a JSON file of same-shaped grids: `chars` (which glyph is in each cell), `fg` (which palette colour) and an optional `fx` (which effect). They load into flat typed arrays indexed `x + y * cols`. Animated art is a list of `frames`, each with its own `ms`.
@@ -25,13 +37,14 @@ glyphscape is an animated, coloured ASCII-art wallpaper for [Wallpaper Engine](h
 ## Layout
 
 ```
-core/        shared renderer, effects, art loader, image converter
+core/        shared renderer, effects, art loader, image converter; core/watcher/ is the living scene
 wallpaper/   Wallpaper Engine shell
 demo/        GitHub Pages demo shell
 editor/      paint-style editor
-art/         presets + index.json manifest (a wallpaper can't list its own folder)
+art/         presets + index.json manifest (a wallpaper can't list its own folder); art/watcher/ is the baked scene
+watcher/     preview page for the living scene
 fonts/       JetBrains Mono (OFL)
-tools/       Python image/GIF converter
+tools/       Python image/GIF converter; tools/watcher/ draws and bakes the scene
 docs/        research notes, feature list, demo GIF
 build.py     builds dist/wallpaper/ (+ project.json) and links it into Wallpaper Engine
 ```

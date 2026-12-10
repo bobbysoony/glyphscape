@@ -1,0 +1,386 @@
+// The Watcher: a living medieval valley. This file lights the still scene for the moment
+// (time of day, season, weather, fog, firelight), draws the sky, then hands over to actors.js
+// for everything that moves. One frame = fill the grid's buffers, then one GPU draw.
+import { createGrid } from '../glgrid.js';
+import { loadFont } from '../renderer.js';
+import * as W from './world.js';
+import { loadSprites, pick } from './sprites.js';
+import { createActors } from './actors.js';
+
+const CHARSET = [' ', ...Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)), '·'];
+const CLS = { sky: 0, g: 1, t: 2, c: 3, r: 4, s: 5, m: 6, n: 7, w: 8, L: 9, f: 10, d: 11, x: 12, k: 13, b: 14 };
+const FPS = 15;
+export const WATCHER_DEFAULTS = { clock: 'real', weather: 'auto', season: 'auto', traffic: 'normal', events: 'normal', glow: true };
+// Choices for each setting, as [value, label]. build.py has the same lists for Wallpaper Engine's panel.
+export const WATCHER_OPTIONS = {
+  clock: [['real', 'Real time'], ['hour', '1 day = 1 hour'], ['ten', '1 day = 10 minutes'], ['two', '1 day = 2 minutes'],
+          ['dawn', 'Always dawn'], ['day', 'Always day'], ['dusk', 'Always dusk'], ['night', 'Always night']],
+  weather: [['auto', 'Changes by itself'], ['clear', 'Clear'], ['cloudy', 'Cloudy'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['fog', 'Fog']],
+  season: [['auto', 'From the date'], ['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['winter', 'Winter']],
+  traffic: [['few', 'Quiet roads'], ['normal', 'Normal'], ['busy', 'Busy']],
+  events: [['off', 'Off'], ['rare', 'Rare'], ['normal', 'Normal'], ['often', 'Often']],
+};
+
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+// Sky colours from look-design.md: [top, horizon] for night, dawn, day, dusk
+const SKY = { night: [hex('#05081a'), hex('#142040')], dawn: [hex('#3b4a7a'), hex('#f0a37a')], day: [hex('#4f8fd6'), hex('#a9d4f5')], dusk: [hex('#3a2f5e'), hex('#e8784a')] };
+const CLOUD = { night: hex('#2a3352'), dawn: hex('#f5c9b0'), day: hex('#f4f7fb'), dusk: hex('#d98a7a'), storm: hex('#4a4e58') };
+const SNOW = hex('#eef2fa');
+
+export async function createWatcher({ root, canvas }) {
+  const get = p => fetch(new URL(p, root), { cache: 'no-store' }).then(r => r.json());
+  const [base, spriteJson] = await Promise.all([get('art/watcher/base.json'), get('art/watcher/sprites.json'),
+    document.fonts.check('10px "JetBrains Mono"') || loadFont(new URL('fonts/JetBrainsMono-Regular.woff2', root))]);
+  const cols = base.cols, rows = base.rows, n = cols * rows, eng = base.engine;
+  const grid = createGrid(canvas, cols, rows, CHARSET);
+  const { glyph, fg, bg, glow } = grid.buf;
+  const gi = grid.glyphIndex;
+  const sprites = loadSprites(spriteJson, gi);
+
+  // ---------- still data, per key and per cell ----------
+  const K = base.keys.length;
+  const NIGHT = new Float32Array(K * 3), DAY = new Float32Array(K * 3), KCLS = new Uint8Array(K), KC = new Float32Array(K * 3);
+  base.keys.forEach((k, i) => { NIGHT.set(hex(k.n), i * 3); DAY.set(hex(k.d), i * 3); KCLS[i] = CLS[k.c] ?? CLS.k; });
+  const G0 = new Uint8Array(n), KEY = new Uint16Array(base.cells), CL = new Uint8Array(n), HS = new Float32Array(n);
+  base.glyphs.forEach((row, y) => [...row].forEach((ch, x) => { G0[x + y * cols] = gi.get(ch) ?? 0; }));
+  for (let i = 0; i < n; i++) { CL[i] = KCLS[KEY[i]]; HS[i] = W.hash(i, 99); }
+  const SWAY = new Set([...",;'\"`"].map(c => gi.get(c)));
+  const BEND = [gi.get('\\'), gi.get('/')];
+  const skyRows = Math.ceil(eng.horizon) + 2;
+  const isSky = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows && KEY[x + y * cols] === 0;
+
+  // Cloud and fog noise: one tile, computed once, that wraps left to right; drifting is just an offset
+  const TW = 512, TH = 64, tile = new Float32Array(TW * TH);
+  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
+    let v = 0, a = .5, f = 1 / 32;
+    for (let o = 0; o < 4; o++, a *= .5, f *= 2) {
+      const p = TW * f;   // sample on a loop so the tile wraps
+      v += a * W.noise2((x * f) % p, y * f * 2.2, o) * (1 - (x * f % p) / p) + a * W.noise2((x * f) % p - p, y * f * 2.2, o) * ((x * f % p) / p);
+    }
+    tile[x + y * TW] = v / .94;
+  }
+  const tileAt = (x, y) => tile[(((Math.floor(x) % TW) + TW) % TW) + Math.min(TH - 1, Math.max(0, Math.floor(y))) * TW];
+  // Stars: fixed in the sky, so the same ones come back every night
+  const stars = [];
+  for (let y = 0; y < skyRows; y++) for (let x = 0; x < cols; x++) {
+    const h = W.hash(x, y * 31 + 5);
+    if (h < .018) stars.push({ x, y, g: gi.get(h < .002 ? '*' : h < .005 ? '+' : h < .012 ? '.' : '·'), b: .35 + W.hash(x, y) * .65, tw: W.hash(y, x) * 6.28 });
+  }
+
+  const settings = { ...WATCHER_DEFAULTS };
+  const S = { cloudShift: 0, fogShift: 0, lastT: 0 };   // the only things carried between frames: how far the clouds have drifted
+  const actors = createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, stamp });
+  actors.setSettings(settings);
+
+  // ---------- lighting helpers used by everything that draws ----------
+  // Firelight: warm, flickering, falls off with distance; matters most at night
+  function fireAt(x, y) {
+    if (!S.fire) return 0;
+    const dx = (x - S.fire.x) / 2, dy = y - S.fire.y;
+    const d = Math.sqrt(dx * dx + dy * dy) / S.fire.r;
+    return d >= 1 ? 0 : (1 - d) * (1 - d) * S.fire.i;
+  }
+  function fogAt(x, y) {
+    if (S.fog <= 0) return 0;
+    const h = eng.horizon;
+    const band = W.smooth(h - 8, h + 3, y) * (1 - W.smooth(h + 22, h + 48, y)) * (y < h + 14 ? 1 : .35 + .65 * W.smooth(110, 200, x));
+    return band * S.fog * (.55 + .6 * tileAt(x * .7 + S.fogShift, y * .5 + 30));
+  }
+  // Shade a colour drawn at (x, y): ambient light, firelight, then fog. Writes into out.
+  function shade(out, c, x, y) {
+    const f = fireAt(x, y);
+    out[0] = c[0] * (S.tint[0] + f * 1.4) + f * 60;
+    out[1] = c[1] * (S.tint[1] + f * .8) + f * 28;
+    out[2] = c[2] * (S.tint[2] + f * .25) + f * 6;
+    const q = fogAt(x, y);
+    if (q > 0) for (let j = 0; j < 3; j++) out[j] += (S.fogCol[j] - out[j]) * Math.min(.9, q);
+    return out;
+  }
+  const tmp = [0, 0, 0];
+  // Put one glyph. lit: the colour gets shaded; emit: it glows and ignores the dark.
+  function put(x, y, g, c, emit = 0, solid = true) {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || y < 0 || x >= cols || y >= rows) return;
+    const i = x + y * cols, j = i * 3;
+    const col = emit ? c : shade(tmp, c, x, y);
+    glyph[i] = g;
+    fg[j] = col[0]; fg[j + 1] = col[1]; fg[j + 2] = col[2];
+    if (solid && !emit) { bg[j] = col[0] * S.bgK; bg[j + 1] = col[1] * S.bgK; bg[j + 2] = col[2] * S.bgK; }
+    if (emit) { glow[j] += c[0] * emit; glow[j + 1] += c[1] * emit; glow[j + 2] += c[2] * emit; }
+  }
+  // Stamp a sprite frame with its anchor (bottom centre) on (x, y). skyOnly: hide it behind the land.
+  function stamp(frame, x, y, { flip = false, skyOnly = false, glowAmt = .5, fade = 1 } = {}) {
+    x = Math.round(x); y = Math.round(y);
+    for (const c of frame.cells) {
+      const cx = x + (flip ? -c.dx : c.dx), cy = y + c.dy;
+      if (skyOnly && !isSky(cx, cy)) continue;
+      const col = fade < 1 ? c.col.map(v => v * fade) : c.col;
+      put(cx, cy, flip ? c.gm : c.g, col, c.emit ? glowAmt * fade : 0);
+    }
+  }
+
+  // ---------- the moment ----------
+  function moment(realMs) {
+    const T = realMs / 1000;
+    const wt = W.worldTime(realMs, settings.clock);
+    const cal = W.calendar(wt);
+    const seasonW = settings.season === 'auto' ? W.seasonWeights(cal.doy) : [0, 1, 2, 3].map(i => i === ['spring', 'summer', 'autumn', 'winter'].indexOf(settings.season) ? 1 : 0);
+    const sun = W.sun(cal.hour, cal.doy);
+    const phase = W.moonPhase(wt), moon = W.moonArc(cal.hour, phase);
+    const wx = W.weather(wt, seasonW, settings.weather);
+    const wind = W.wind(T, wx.rain * .5 + wx.storm * .6);
+    const dt = S.lastT ? Math.min(1, T - S.lastT) : 0;
+    S.lastT = T;
+    S.cloudShift += dt * wind.dir * (.6 + wind.strength * 3.2);
+    S.fogShift += dt * wind.dir * (.3 + wind.strength);
+    const full = 1 - Math.abs(phase - .5) * 2;                           // 1 at full moon
+    const moonlight = moon ? moon.alt * full : 0;
+    const light = sun.light * (1 - wx.cloud * .32 - wx.storm * .2);
+    const golden = sun.golden * (1 - wx.cloud * .7);
+    // ambient tint for sprites (keys have their own designed night colours)
+    const nightTint = [.56 + moonlight * .12, .6 + moonlight * .12, .84 + moonlight * .1];
+    const warm = [1 + golden * .28, 1 - golden * .04, 1 - golden * .32];
+    Object.assign(S, {
+      T, wt, cal, seasonW, sun, phase, moon, full, wx, wind, light, golden, moonlight,
+      festival: W.festival(cal),
+      tint: [0, 1, 2].map(j => W.lerp(nightTint[j], 1, light) * warm[j]),
+      warm, bgK: W.lerp(.05, .34, light),
+      fog: Math.max(wx.fog, sun.morning && sun.light < .9 && W.hash(cal.day, 61) < .25 + seasonW[3] * .25 ? (1 - sun.light) * .9 : 0),
+      fogCol: mix3([38, 46, 64], [205, 208, 212], light).map((v, j) => v * warm[j]),
+    });
+  }
+
+  function keyColours() {
+    const { light, warm, seasonW: [sp, su, au, wi], moonlight, wx } = S;
+    const nightK = .85 + moonlight * .35;
+    const dim = 1 - wx.storm * .15;
+    for (let k = 0; k < K; k++) {
+      const j = k * 3, cls = KCLS[k];
+      let d0 = DAY[j], d1 = DAY[j + 1], d2 = DAY[j + 2];
+      if (cls === CLS.g) {          // grass: fresh in spring, warm in summer, straw in autumn, dull in winter
+        d0 *= sp * .95 + su * 1.06 + au * 1.18 + wi * .86; d1 *= sp * 1.1 + su + au * .9 + wi * .84; d2 *= sp * .9 + su * .82 + au * .55 + wi * .82;
+      } else if (cls === CLS.t) {
+        d0 *= sp * .95 + su + au + wi * .7; d1 *= sp * 1.08 + su + au + wi * .74; d2 *= sp * .95 + su * .9 + au + wi * .76;
+      } else if (cls === CLS.c) {   // crops: green shoots, gold, stubble, bare
+        const t = [[110, 150, 70], [d0, d1, d2], [150, 118, 80], [118, 104, 90]];
+        [d0, d1, d2] = [0, 1, 2].map(q => sp * t[0][q] + su * t[1][q] + au * t[2][q] + wi * t[3][q]);
+      }
+      for (let q = 0; q < 3; q++) {
+        const dv = q === 0 ? d0 : q === 1 ? d1 : d2;
+        KC[j + q] = W.lerp(NIGHT[j + q] * nightK, dv, light) * warm[q] * dim;
+      }
+    }
+  }
+
+  function skyPass() {
+    const { light, golden, sun, wx } = S;
+    const morning = sun.morning;
+    const top0 = mix3(SKY.night[0], SKY.day[0], light), low0 = mix3(SKY.night[1], SKY.day[1], light);
+    const gl = morning ? SKY.dawn : SKY.dusk;
+    const top = mix3(top0, gl[0], golden * .7), low = mix3(low0, gl[1], golden * .85);
+    const grey = (c, k) => { const l = (c[0] + c[1] + c[2]) / 3 * (1 - wx.storm * .45); return mix3(c, [l, l, l * 1.04], k); };
+    const cloudCol = mix3(mix3(CLOUD.night, CLOUD.day, light), morning ? CLOUD.dawn : CLOUD.dusk, golden * .8);
+    const stormy = mix3(cloudCol, CLOUD.storm.map(v => v * (.3 + light * .7)), wx.storm * .8 + wx.rain * .3);
+    const h = eng.horizon;
+    // sun and moon positions (rise on the left, set on the right)
+    const sunXY = sun.s >= 0 ? [W.lerp(20, cols - 20, sun.s), h - 2 - sun.alt * (h - 10) * 1.35] : null;
+    const moonXY = S.moon ? [W.lerp(20, cols - 20, S.moon.s), h - 2 - S.moon.alt * (h - 16)] : null;
+    S.sunXY = sunXY; S.moonXY = moonXY;
+    const cover = .95 - wx.cloud * .62;          // cloud threshold: lower = more cloud
+    for (let y = 0; y < skyRows && y < rows; y++) {
+      const t = Math.pow(y / h, 1.4);
+      const row = grey(mix3(top, low, Math.min(1, t)), wx.cloud * .7);
+      for (let x = 0; x < cols; x++) {
+        const i = x + y * cols;
+        if (KEY[i] !== 0) continue;
+        const j = i * 3;
+        let r = row[0], g = row[1], b = row[2];
+        // halo around the sun and moon
+        if (sunXY) { const d = Math.hypot((x - sunXY[0]) / 2, y - sunXY[1]); const k = Math.max(0, 1 - d / 40) ** 2 * (.5 + golden); r += 120 * k; g += 90 * k; b += 50 * k; }
+        if (moonXY) { const d = Math.hypot((x - moonXY[0]) / 2, y - moonXY[1]); const k = Math.max(0, 1 - d / 26) ** 2 * S.full * (1 - light); r += 30 * k; g += 36 * k; b += 50 * k; }
+        glyph[i] = 0; bg[j] = r; bg[j + 1] = g; bg[j + 2] = b; glow[j] = glow[j + 1] = glow[j + 2] = 0;
+      }
+    }
+    // stars, when it's dark enough
+    const starVis = (1 - light) ** 2 * (1 - wx.cloud * .8);
+    if (starVis > .03) for (const s of stars) {
+      if (KEY[s.x + s.y * cols] !== 0) continue;
+      const v = s.b * starVis * (.7 + .3 * Math.sin(S.T * 1.7 + s.tw)) * 235;
+      put(s.x, s.y, s.g, [v * .92, v * .95, v], .15, false);
+    }
+    if (moonXY) drawMoon(moonXY);
+    if (sunXY) drawSun(sunXY);
+    actors.sky(S);   // things behind the clouds: far birds, a far dragon
+    // clouds
+    for (let y = 0; y < skyRows && y < rows; y++) {
+      const fadeLow = 1 - W.smooth(h - 30, h, y) * .5;
+      for (let x = 0; x < cols; x++) {
+        const i = x + y * cols;
+        if (KEY[i] !== 0) continue;
+        const d = (tileAt(x * .5 + S.cloudShift, y * .9) * .7 + tileAt(x * .21 - S.cloudShift * .4 + 200, y * .55 + 20) * .3) * fadeLow;
+        if (d < cover) continue;
+        const k = Math.min(1, (d - cover) / .22), j = i * 3;
+        const under = .75 + .25 * (1 - (y % 6) / 6);
+        const c = [stormy[0] * under, stormy[1] * under, stormy[2] * under];
+        glyph[i] = gi.get(k < .25 ? '.' : k < .5 ? '-' : k < .75 ? '~' : k < .92 ? '=' : '#');
+        fg[j] = c[0]; fg[j + 1] = c[1]; fg[j + 2] = c[2];
+        const m = k * .8;
+        bg[j] += (c[0] * .55 - bg[j]) * m; bg[j + 1] += (c[1] * .55 - bg[j + 1]) * m; bg[j + 2] += (c[2] * .55 - bg[j + 2]) * m;
+        glow[j] *= 1 - k; glow[j + 1] *= 1 - k; glow[j + 2] *= 1 - k;
+      }
+    }
+  }
+
+  function drawMoon([mx, my]) {
+    const R = 7.5, ph = S.phase, k = Math.cos(2 * Math.PI * ph), waxing = ph < .5;
+    const day = S.light;
+    for (let y = Math.floor(my - R); y <= my + R; y++) for (let x = Math.floor(mx - R * 2); x <= mx + R * 2; x++) {
+      if (!isSky(x, y)) continue;
+      const nx = (x - mx) / (R * 2), ny = (y - my) / R, d = Math.hypot(nx, ny);
+      if (d > 1) continue;
+      const edge = Math.sqrt(Math.max(0, 1 - ny * ny));
+      const lit = (waxing ? nx : -nx) > k * edge;
+      const crater = Math.sin(x * .45) * Math.sin(y * .9) > .55 || Math.hypot(x - mx + 6, (y - my + 2) * 2) < 3;
+      const a = (1 - day * .75);
+      if (lit) put(x, y, gi.get(d > .88 ? 'O' : crater ? 'o' : '@'), (crater || d > .88 ? [216, 207, 166] : [255, 243, 207]).map(v => v * a), .35 * a, false);
+      else put(x, y, gi.get(d > .88 ? '.' : ':'), [40, 46, 70].map(v => v * a), 0, false);   // earthshine on the dark part
+    }
+  }
+
+  function drawSun([sx, sy]) {
+    const R = 4.2, g = S.golden;
+    const core = mix3([255, 246, 210], [255, 176, 90], g), rim = mix3([255, 226, 150], [255, 120, 60], g);
+    for (let y = Math.floor(sy - R); y <= sy + R; y++) for (let x = Math.floor(sx - R * 2); x <= sx + R * 2; x++) {
+      if (!isSky(x, y)) continue;
+      const d = Math.hypot((x - sx) / 2, y - sy) / R;
+      if (d > 1) continue;
+      put(x, y, gi.get(d > .8 ? 'O' : '@'), d > .8 ? rim : core, .9, false);
+    }
+  }
+
+  function landPass() {
+    keyColours();
+    const { T, wind, wx, seasonW } = S;
+    const cover = wx.cover, au = seasonW[2], sp = seasonW[0], wi = seasonW[3];
+    const lightOn = 1 - W.smooth(.25, .6, S.light);            // windows light up as it gets dark
+    const hour = S.cal.hour, late = hour > 23 || hour < 5 ? .45 : hour < 7 ? .25 : 1;
+    const bgK = S.bgK, dir = wind.dir, str = wind.strength;
+    const fogCol = S.fogCol;
+    const snowC = [SNOW[0] * S.tint[0] * .8, SNOW[1] * S.tint[1] * .8, SNOW[2] * S.tint[2] * .85];
+    for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+      const k = KEY[i];
+      if (k === 0) continue;
+      const j = i * 3, kj = k * 3, cls = CL[i], h = HS[i];
+      let r = KC[kj], g = KC[kj + 1], b = KC[kj + 2], gl = G0[i], e = 0;
+      if (cls === CLS.g) {
+        // gusts roll across the grass as narrow bands of bent blades
+        if (SWAY.has(gl) && Math.sin(x * .05 * dir + y * .11 + h * .5 - T * (1 + str * 2)) > .975 - str * .1) gl = BEND[dir > 0 ? 1 : 0];
+        if (cover > 0) { const m = Math.min(1, cover * (.7 + .5 * h)); r += (snowC[0] - r) * m; g += (snowC[1] - g) * m; b += (snowC[2] - b) * m; }
+      } else if (cls === CLS.t) {
+        if (au > .05) {   // autumn: each leaf cell turns its own colour
+          const l = (r + g + b) / 3, c = h < .35 ? [2.1, 1.0, .35] : h < .7 ? [2, 1.55, .4] : h < .85 ? [1.7, .62, .3] : [1, 1, .8];
+          r += (l * c[0] - r) * au * .85; g += (l * c[1] - g) * au * .85; b += (l * c[2] - b) * au * .85;
+        }
+        if (sp > .5 && h > .965) { const l = (r + g + b) / 3; r = l * 2.4; g = l * 1.7; b = l * 2; }   // blossom
+        const s = 1 + .1 * str * Math.sin(T * 3 + h * 40);
+        r *= s; g *= s; b *= s;
+        if (h < cover * .55) { r += (snowC[0] - r) * .85; g += (snowC[1] - g) * .85; b += (snowC[2] - b) * .85; }
+      } else if (cls === CLS.c || cls === CLS.r) {
+        if (cover > 0) { const m = Math.min(1, cover * (cls === CLS.c ? .8 + .4 * h : .5 + .4 * h)); r += (snowC[0] - r) * m; g += (snowC[1] - g) * m; b += (snowC[2] - b) * m; }
+      } else if (cls === CLS.m) {
+        if (wi > .3 && h < (wi - .3) * .45) { r = snowC[0] * .85; g = snowC[1] * .87; b = snowC[2] * .9; }
+      } else if (cls === CLS.w) {
+        if (W.hash(i, Math.floor(T * 2)) < .06) { gl = gi.get('-'); r *= 1.6; g *= 1.6; b *= 1.5; }
+      } else if (cls === CLS.L) {
+        // lit windows: most at dusk, fewer late at night; each one switches on and off now and then
+        const on = W.hash(i, Math.floor(T / 240 + h * 9)) < .72 * late;
+        if (lightOn > .05 && on) {
+          const f = (.85 + .15 * Math.sin(T * 7 + h * 30)) * lightOn;
+          const c = h < .5 ? [255, 200, 90] : [255, 233, 160];
+          r += (c[0] * f - r) * lightOn; g += (c[1] * f - g) * lightOn; b += (c[2] * f - b) * lightOn; e = .5 * lightOn;
+        }
+      }
+      if (!e) {
+        const f = fireAt(x, y);
+        if (f > 0) { r = r * (1 + f * 1.4) + f * 60; g = g * (1 + f * .8) + f * 28; b = b * (1 + f * .25) + f * 6; }
+        const q = fogAt(x, y);
+        if (q > 0) { const m = Math.min(.92, q); r += (fogCol[0] - r) * m; g += (fogCol[1] - g) * m; b += (fogCol[2] - b) * m; }
+      }
+      glyph[i] = gl;
+      fg[j] = r; fg[j + 1] = g; fg[j + 2] = b;
+      const bk = cover > 0 && cls <= CLS.r ? Math.max(bgK, cover * .32) : bgK;   // snow lights up the ground between glyphs
+      bg[j] = r * bk; bg[j + 1] = g * bk; bg[j + 2] = b * bk;
+      glow[j] = r * e; glow[j + 1] = g * e; glow[j + 2] = b * e;
+    }
+  }
+
+  // Rain, snow and lightning go over everything
+  function weatherPass() {
+    const { T, wx, wind } = S;
+    const slant = wind.dir * (.15 + wind.strength * .6);
+    if (wx.rain > .02) {
+      const N = Math.floor(wx.rain * 900), g = gi.get(Math.abs(slant) < .3 ? '|' : slant > 0 ? '\\' : '/');
+      const c = mix3([60, 70, 95], [170, 185, 205], S.light);
+      for (let k = 0; k < N; k++) {
+        const sp = 38 + W.hash(k, 1) * 20, y0 = W.hash(k, 2) * rows * 1.3;
+        const yy = (y0 + T * sp) % (rows * 1.3) - rows * .15;
+        const xx = W.hash(k, 3) * cols + yy * slant * 2;
+        put(((xx % cols) + cols) % cols, yy, g, c, 0, false);
+      }
+    }
+    if (wx.snow > .02) {
+      const N = Math.floor(wx.snow * 700), c = mix3([150, 160, 185], [240, 244, 250], S.light);
+      for (let k = 0; k < N; k++) {
+        const sp = 3 + W.hash(k, 4) * 4, y0 = W.hash(k, 5) * rows;
+        const yy = (y0 + T * sp) % rows;
+        const xx = W.hash(k, 6) * cols + yy * slant * 3 + Math.sin(T * .8 + k) * 2;
+        put(((xx % cols) + cols) % cols, yy, gi.get(W.hash(k, 7) < .3 ? '*' : '.'), c, 0, false);
+      }
+    }
+    // lightning: a flash and a forked bolt, a few seconds apart in a storm
+    if (wx.storm > .5) {
+      const slot = Math.floor(T / 7), age = T - slot * 7 - W.hash(slot, 8) * 5;
+      if (W.hash(slot, 9) < .55 && age > 0 && age < .35) {
+        let x = 60 + W.hash(slot, 10) * (cols - 120);
+        for (let y = 0; y < eng.horizon + 5; y++) {
+          x += (W.hash(slot, y) - .5) * 4;
+          put(x, y, gi.get(W.hash(y, slot) < .5 ? '/' : '\\'), [235, 240, 255], 1.5, false);
+        }
+        for (let i = 0; i < n * 3; i++) bg[i] += 40 * (1 - age / .35);
+      }
+    }
+  }
+
+  function frame(realMs) {
+    moment(realMs);
+    actors.update(S);          // decides where everyone is, and whether the campfire burns (lights the land)
+    S.fire = actors.fireLight(S);
+    landPass();
+    skyPass();
+    actors.draw(S);
+    weatherPass();
+    grid.draw();
+  }
+
+  // ---------- loop ----------
+  let loop = 0, last = 0;
+  function tick(now) {
+    loop = requestAnimationFrame(tick);
+    if (now - last < 1000 / FPS) return;
+    last = now;
+    frame(Date.now() + (settings.offsetMs || 0));
+  }
+  const resize = () => { grid.layout(); frame(Date.now() + (settings.offsetMs || 0)); };
+  addEventListener('resize', resize);
+  grid.layout();
+  loop = requestAnimationFrame(tick);
+
+  return {
+    settings,
+    apply(changed) { Object.assign(settings, changed); grid.setGlow(settings.glow ? 1 : .5); },   // fire and windows always glow a little
+    frameAt(realMs) { S.lastT = 0; frame(realMs); },   // draw one exact moment (tests, screenshots)
+    state: S,
+    stop() { cancelAnimationFrame(loop); removeEventListener('resize', resize); },
+  };
+}

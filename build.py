@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -32,7 +33,7 @@ def combo(order, text, value, options):
 def properties(presets):
     # Same keys main.js reads. Wallpaper Engine shows these in its panel, so nobody adds them by hand.
     return {
-        "preset": combo(0, "Art", "latest", [("latest", "Latest saved from the editor")] + [(p["id"], p["name"]) for p in presets]),
+        "preset": combo(0, "Art", "the-watcher", [("latest", "Latest saved from the editor")] + [(p["id"], p["name"]) for p in presets]),
         "image": {"order": 1, "text": "Or pick a picture / GIF", "type": "file", "fileType": "image", "value": ""},
         "detail": {"order": 2, "text": "Detail (characters across)", "type": "slider", "value": 120, "min": 20, "max": 1000, "fraction": False},
         "style": combo(3, "Colour", "full", [("full", "Full colour"), ("blue", "Blue glow"), ("green", "Retro green")]),
@@ -42,6 +43,13 @@ def properties(presets):
         "glow": {"order": 7, "text": "Glow", "type": "bool", "value": False},
         "scanlines": {"order": 8, "text": "Scanlines", "type": "bool", "value": False},
         "ripple": {"order": 9, "text": "Click ripples", "type": "bool", "value": True},
+        # The Watcher (living scene) only; same choices as WATCHER_OPTIONS in core/watcher/scene.js
+        "clock": combo(10, "Watcher: clock", "real", [("real", "Real time"), ("hour", "1 day = 1 hour"), ("ten", "1 day = 10 minutes"), ("two", "1 day = 2 minutes"),
+                                                      ("dawn", "Always dawn"), ("day", "Always day"), ("dusk", "Always dusk"), ("night", "Always night")]),
+        "weather": combo(11, "Watcher: weather", "auto", [("auto", "Changes by itself"), ("clear", "Clear"), ("cloudy", "Cloudy"), ("rain", "Rain"), ("storm", "Storm"), ("snow", "Snow"), ("fog", "Fog")]),
+        "season": combo(12, "Watcher: season", "auto", [("auto", "From the date"), ("spring", "Spring"), ("summer", "Summer"), ("autumn", "Autumn"), ("winter", "Winter")]),
+        "traffic": combo(13, "Watcher: traffic", "normal", [("few", "Quiet roads"), ("normal", "Normal"), ("busy", "Busy")]),
+        "events": combo(14, "Watcher: dragons and raids", "normal", [("off", "Off"), ("rare", "Rare"), ("normal", "Normal"), ("often", "Often")]),
     }
 
 
@@ -73,6 +81,9 @@ def build():
     for name, quote in (("main.js", "'"), ("index.html", '"')):
         text = (ROOT / "wallpaper" / name).read_text(encoding="utf-8")
         (DIST / name).write_text(text.replace(quote + "../", quote + "./"), encoding="utf-8")
+
+    # the wallpaper reloads itself when this changes (see watchForUpdates in wallpaper/main.js)
+    (DIST / "version.json").write_text(json.dumps({"built": time.time()}) + "\n", encoding="utf-8")
 
     project = {"title": "glyphscape", "type": "web", "file": "index.html", **old_project}
     project.setdefault("general", {})["properties"] = properties(art["presets"])

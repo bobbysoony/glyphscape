@@ -3,6 +3,7 @@
 import { createApp } from '../core/app.js';
 import { ANIMATIONS } from '../core/effects.js';
 import { STYLES, GLYPH_MODES } from '../core/atlas.js';
+import { WATCHER_OPTIONS } from '../core/watcher/scene.js';
 
 const form = document.getElementById('panel');
 const toggle = document.getElementById('toggle');
@@ -22,6 +23,7 @@ options('preset', app.presets.map(p => [p.id, p.name]));
 options('style', STYLES.map(s => [s, { full: 'Full colour', blue: 'Blue glow', green: 'Retro green' }[s]]));
 options('glyphs', GLYPH_MODES.map(m => [m, { chars: 'Characters', led: 'LED dots', halftone: 'Halftone dots' }[m]]));
 options('animation', ANIMATIONS.map(a => [a, { none: 'None', typewriter: 'Typewriter', rain: 'Matrix rain', glitch: 'Glitch', wave: 'Colour wave' }[a]]));
+for (const [k, list] of Object.entries(WATCHER_OPTIONS)) options(k, list);
 
 // Show the current settings in the controls
 for (const [k, v] of Object.entries(app.settings)) {
