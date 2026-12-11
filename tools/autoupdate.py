@@ -18,8 +18,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOG = ROOT / "dist" / "autoupdate.log"
-# A .pyw in the Startup folder runs hidden (pythonw) at log-in, and unlike a scheduled task needs no admin
-STARTUP = Path(os.environ.get("APPDATA", "~")).expanduser() / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "glyphscape-autoupdate.pyw"
+# A .cmd in the Startup folder runs at log-in and, unlike a scheduled task, needs no admin. It names pythonw.exe by
+# full path because .pyw files may have no program set to open them (Store Python leaves that unset)
+STARTUP_DIR = Path(os.environ.get("APPDATA", "~")).expanduser() / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+STARTUP = STARTUP_DIR / "glyphscape-autoupdate.cmd"
+OLD_STARTUP = STARTUP_DIR / "glyphscape-autoupdate.pyw"
 
 
 def log(msg):
@@ -53,9 +56,12 @@ def check():
 
 
 def install():
-    STARTUP.write_text("import runpy\nrunpy.run_path(%r, run_name='__main__')\n" % str(Path(__file__).resolve()), encoding="utf-8")
     pyw = Path(sys.executable).with_name("pythonw.exe")
-    subprocess.Popen([str(pyw if pyw.exists() else sys.executable), str(Path(__file__).resolve())], cwd=ROOT,
+    exe = str(pyw if pyw.exists() else sys.executable)
+    me = str(Path(__file__).resolve())
+    OLD_STARTUP.unlink(missing_ok=True)
+    STARTUP.write_text(f'@start "" /d "{ROOT}" "{exe}" "{me}"\r\n', encoding="utf-8")
+    subprocess.Popen([exe, me], cwd=ROOT,
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0))
     print("installed:", STARTUP, "- checks GitHub every minute from now on, and after every log-in")
 
@@ -64,7 +70,7 @@ if __name__ == "__main__":
     if "--install" in sys.argv:
         install()
     elif "--uninstall" in sys.argv:
-        STARTUP.unlink(missing_ok=True)
+        STARTUP.unlink(missing_ok=True); OLD_STARTUP.unlink(missing_ok=True)
     elif "--once" in sys.argv:
         check()
     else:
