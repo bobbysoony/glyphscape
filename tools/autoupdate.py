@@ -2,13 +2,15 @@
 
     python tools/autoupdate.py             -> checks every minute: pull the current branch, rebuild if anything came in
     python tools/autoupdate.py --once      -> one check, then exit
-    python tools/autoupdate.py --install   -> start it hidden at every Windows log-in (a Task Scheduler task), and now
-    python tools/autoupdate.py --uninstall -> remove that task
+    python tools/autoupdate.py --install   -> start it hidden at every Windows log-in (no admin needed), and now
+    python tools/autoupdate.py --uninstall -> stop starting it at log-in
 
 It only ever fast-forwards: if you have local changes, or your branch has commits GitHub doesn't,
 it leaves everything alone and says so in dist/autoupdate.log. Rebuilding bumps dist/wallpaper/version.json,
 which the open wallpaper checks every few seconds, so it reloads on its own.
 """
+import os
+import socket
 import subprocess
 import sys
 import time
@@ -16,7 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOG = ROOT / "dist" / "autoupdate.log"
-TASK = "glyphscape-autoupdate"
+# A .pyw in the Startup folder runs hidden (pythonw) at log-in, and unlike a scheduled task needs no admin
+STARTUP = Path(os.environ.get("APPDATA", "~")).expanduser() / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "glyphscape-autoupdate.pyw"
 
 
 def log(msg):
@@ -50,23 +53,25 @@ def check():
 
 
 def install():
+    STARTUP.write_text("import runpy\nrunpy.run_path(%r, run_name='__main__')\n" % str(Path(__file__).resolve()), encoding="utf-8")
     pyw = Path(sys.executable).with_name("pythonw.exe")
-    exe = pyw if pyw.exists() else Path(sys.executable)
-    cmd = f'"{exe}" "{Path(__file__).resolve()}"'
-    subprocess.run(["schtasks", "/Create", "/F", "/TN", TASK, "/SC", "ONLOGON", "/TR", cmd], check=True)
-    subprocess.Popen([str(exe), str(Path(__file__).resolve())], cwd=ROOT,
+    subprocess.Popen([str(pyw if pyw.exists() else sys.executable), str(Path(__file__).resolve())], cwd=ROOT,
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    print("installed: checks GitHub every minute from now on, and after every log-in")
+    print("installed:", STARTUP, "- checks GitHub every minute from now on, and after every log-in")
 
 
 if __name__ == "__main__":
     if "--install" in sys.argv:
         install()
     elif "--uninstall" in sys.argv:
-        subprocess.run(["schtasks", "/Delete", "/F", "/TN", TASK])
+        STARTUP.unlink(missing_ok=True)
     elif "--once" in sys.argv:
         check()
     else:
+        try:   # only one copy at a time: a second one (another log-in, or --install while it runs) just exits
+            lock = socket.socket(); lock.bind(("127.0.0.1", 47613))
+        except OSError:
+            sys.exit()
         log("started")
         while True:
             try:
