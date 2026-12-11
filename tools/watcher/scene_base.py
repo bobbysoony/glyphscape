@@ -204,10 +204,9 @@ forest([(120, 33.6), (136, 33.2), (142, 35.6), (126, 36.2)])
 forest([(222, 34.2), (240, 33.8), (240, 37.6), (226, 37.2)])
 
 # ---------- roads: clear edges, body, perspective width ----------
-def road(pts, wmax=4.5, wmin=1.0):
-    n = 2000
-    path = []
-    ROADS.append(path)
+def road(pts, wmax=4.5, wmin=1.0, path=None, n=2000):
+    if path is None:
+        path = []; ROADS.append(path)
     for i in range(n):
         x, y = bez([(X(a), Y(b)) for a, b in pts], i / (n - 1))
         if i % 10 == 0 or i == n - 1: path.append((round(x, 1), round(y, 1)))
@@ -236,6 +235,15 @@ roads = [
 # ...then climbing the mountain's flank and curling round it, out of sight
 road([(49, 34), (46, 31.4), (34, 30.2), (20, 29.6), (8, 29.4), (-2, 29.2)], wmin=.7)   # along the mountain's flank and off the left edge
 for r in roads: road(r)
+# Haneef: every road should join up. These ends stopped a few cells short of the road they meet,
+# so each gets a short stretch of road to the nearest point on it (and its path is extended to match).
+for a, end, b in [(9, -1, 12), (12, -1, 5), (13, 0, 0), (13, -1, 11)]:   # indices into roads (the engine list has the flank road first, so +1 there)
+    p = bez(roads[a], 1 if end else 0)
+    q = min((bez(roads[b], i / 399) for i in range(400)), key=lambda q: math.hypot(q[0] - p[0], q[1] - p[1]))
+    ext = []
+    road([p, ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), q], path=ext, n=200)
+    if end: ROADS[a + 1] += ext[1:]                       # ROADS[0] is the flank road, so roads[a] is ROADS[a + 1]
+    else: ROADS[a + 1][:0] = ext[::-1][:-1]
 SKIP = not SHOW_OLD
 # village: houses, a church and lit windows
 vx, vy = X(VIL[0]), Y(VIL[1])
@@ -552,7 +560,7 @@ if ENGINE:
     out["engine"] = {
         "roads": ROADS, "flags": FLAGS, "kx": KX, "ky": KY, "horizon": Y(HZ),
         "gate": [X(186), Y(wall_y(186))], "market": [X(MARKET[0]), Y(MARKET[1])], "village": [X(VIL[0]), Y(VIL[1])],
-        "fire": [FX, FY], "tree": [X(TX), Y(TY)],
+        "fire": [FX, FY], "tree": [X(TX), Y(TY)], "mill": [X(156), Y(57.2)],
         "hill": [round(Y(ledge(x / KX)), 2) for x in range(int(X(135)))],     # top of the knight's hill, per column
         "wall": [[x, int(Y(wall_top(x / KX)))] for x in range(int(X(153)), int(X(220)))],
     }

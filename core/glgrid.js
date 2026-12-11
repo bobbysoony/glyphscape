@@ -102,7 +102,7 @@ export function createGrid(canvas, cols, rows, charset) {
     canvas.width = Math.round(canvas.clientWidth * dpr);
     canvas.height = Math.round(canvas.clientHeight * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    // Cells are 1:2. Fill the screen and crop what doesn't fit (a 16:9 screen fits 544x153 exactly).
+    // Cells are 1:2. Fill the screen and crop what doesn't fit (a 16:9 screen fits 720x203 almost exactly).
     const cw = Math.max(canvas.width / cols, canvas.height / rows / 2), ch = cw * 2;
     gl.uniform2f(U('uRes'), canvas.width, canvas.height);
     gl.uniform2f(U('uGrid'), cols, rows);

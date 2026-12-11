@@ -58,13 +58,26 @@ test('the road network has junctions, ways in and out, and the castle gate', () 
   // every trip is a connected path along the roads (no jumps between points)
   let r = 1;
   const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  let missing = 0;
   for (let k = 0; k < 40; k++) {
     const route = g.route(rnd);
-    if (!route) continue;
+    if (!route) { missing++; continue; }
     for (let i = 1; i < route.pts.length; i++) {
       const [a, b] = [route.pts[i - 1], route.pts[i]];
       assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 20, `jump in route ${k} at ${i}`);   // joins across a wide road are short straight steps
     }
     assert.ok(route.at(0) && !route.at(route.len + 1));
   }
+  assert.ok(missing === 0, `${missing} trips had no way through: the roads don't all join up`);
+});
+
+test('no building stands on a road, and the lamps and torches are there', () => {
+  const cls = base.cells.map(k => base.keys[k].c);
+  let onRoad = 0;
+  for (let y = 0; y < base.rows; y++) for (let x = 1; x < base.cols - 1; x++) {
+    const i = x + y * base.cols;
+    if (cls[i] === 'b' && (cls[i - 1] === 'r' || cls[i] === 'r' || cls[i + 1] === 'r')) onRoad++;
+  }
+  assert.equal(onRoad, 0, 'building cells touching a road');
+  assert.ok(base.engine.lamps.length >= 8 && base.engine.torches.length >= 8);
 });

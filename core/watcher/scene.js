@@ -8,8 +8,8 @@ import { loadSprites, pick } from './sprites.js';
 import { createActors } from './actors.js';
 
 const CHARSET = [' ', ...Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)), '·'];
-const CLS = { sky: 0, g: 1, t: 2, c: 3, r: 4, s: 5, m: 6, n: 7, w: 8, L: 9, f: 10, d: 11, x: 12, k: 13, b: 14 };
-const FPS = 15;
+const CLS = { sky: 0, g: 1, t: 2, c: 3, r: 4, s: 5, m: 6, n: 7, w: 8, L: 9, f: 10, d: 11, x: 12, k: 13, b: 14, l: 15 };
+const FPS = 30;
 export const WATCHER_DEFAULTS = { clock: 'real', weather: 'auto', season: 'auto', traffic: 'normal', events: 'normal', glow: true };
 // Choices for each setting, as [value, label]. build.py has the same lists for Wallpaper Engine's panel.
 export const WATCHER_OPTIONS = {
@@ -49,6 +49,39 @@ export async function createWatcher({ root, canvas }) {
   const BEND = [gi.get('\\'), gi.get('/')];
   const skyRows = Math.ceil(eng.horizon) + 2;
   const isSky = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows && KEY[x + y * cols] === 0;
+  const sx = cols / 544, sy = rows / 153;   // sizes below were tuned on a 544x153 grid
+
+  // Lamp and torch light: where each one lights the ground, worked out once (they never move)
+  const LAMP = new Float32Array(n), TORCH = new Float32Array(n);
+  for (const [list, map] of [[eng.lamps || [], LAMP], [eng.torches || [], TORCH]]) for (const [lx, ly, r] of list) {
+    for (let y = Math.max(0, Math.floor(ly - r)); y <= Math.min(rows - 1, ly + r); y++) for (let x = Math.max(0, Math.floor(lx - r * 2)); x <= Math.min(cols - 1, lx + r * 2); x++) {
+      const d = Math.hypot((x - lx) / 2, y - ly) / r;
+      if (d < 1) map[x + y * cols] = Math.min(1.2, map[x + y * cols] + (1 - d) * (1 - d));
+    }
+  }
+  // Swaying trees: every row of canopy (plus a margin either side) can slide sideways with the wind.
+  // How far depends on how high it is above the bottom of its tree, so tops sway most and trunks stay put.
+  const SWH = new Float32Array(n), spans = [];
+  for (let x = 0; x < cols; x++) {
+    let depth = 0;
+    for (let y = rows - 1; y >= 0; y--) {
+      const i = x + y * cols;
+      depth = CL[i] === CLS.t ? depth + 1 : 0;
+      SWH[i] = Math.min(1.6, depth / (16 * sy));
+    }
+  }
+  for (let y = 0; y < rows; y++) {
+    let x0 = -1;
+    for (let x = 0; x <= cols; x++) {
+      const t = x < cols && CL[x + y * cols] === CLS.t;
+      if (t && x0 < 0) x0 = x;
+      if (!t && x0 >= 0) { spans.push([y, Math.max(0, x0 - 4), Math.min(cols - 1, x + 3)]); x0 = -1; }
+    }
+  }
+  const rowG = new Uint8Array(cols + 16), rowF = new Float32Array((cols + 16) * 3), rowB = new Float32Array((cols + 16) * 3), rowW = new Float32Array((cols + 16) * 3), rowT = new Uint8Array(cols + 16);
+  // Gusts: soft patches that roll downwind over the grass and fields (a per-column wave, broken up per row)
+  const GUST = new Float32Array(cols * 2), ROWOFF = new Int16Array(rows);
+  for (let y = 0; y < rows; y++) ROWOFF[y] = Math.round(W.noise1(y / (9 * sy), 81) * 40 * sx + y * .9);
 
   // Cloud and fog noise: one tile, computed once, that wraps left to right; drifting is just an offset
   const TW = 512, TH = 64, tile = new Float32Array(TW * TH);
@@ -75,6 +108,9 @@ export async function createWatcher({ root, canvas }) {
 
   // ---------- lighting helpers used by everything that draws ----------
   // Firelight: warm, flickering, falls off with distance; matters most at night
+  function lampAt(i) {
+    return S.lampK ? LAMP[i] * S.lampK + TORCH[i] * S.torchK : 0;
+  }
   function fireAt(x, y) {
     if (!S.fire) return 0;
     const dx = (x - S.fire.x) / 2, dy = y - S.fire.y;
@@ -84,12 +120,12 @@ export async function createWatcher({ root, canvas }) {
   function fogAt(x, y) {
     if (S.fog <= 0) return 0;
     const h = eng.horizon;
-    const band = W.smooth(h - 8, h + 3, y) * (1 - W.smooth(h + 22, h + 48, y)) * (y < h + 14 ? 1 : .35 + .65 * W.smooth(110, 200, x));
-    return band * S.fog * (.55 + .6 * tileAt(x * .7 + S.fogShift, y * .5 + 30));
+    const band = W.smooth(h - 8 * sy, h + 3 * sy, y) * (1 - W.smooth(h + 22 * sy, h + 48 * sy, y)) * (y < h + 14 * sy ? 1 : .35 + .65 * W.smooth(110 * sx, 200 * sx, x));
+    return band * S.fog * (.55 + .6 * tileAt(x * .7 / sx + S.fogShift, y * .5 / sy + 30));
   }
   // Shade a colour drawn at (x, y): ambient light, firelight, then fog. Writes into out.
   function shade(out, c, x, y) {
-    const f = fireAt(x, y);
+    const f = fireAt(x, y) + lampAt(x + y * cols) * .8;
     out[0] = c[0] * (S.tint[0] + f * 1.4) + f * 60;
     out[1] = c[1] * (S.tint[1] + f * .8) + f * 28;
     out[2] = c[2] * (S.tint[2] + f * .25) + f * 6;
@@ -130,7 +166,7 @@ export async function createWatcher({ root, canvas }) {
     const phase = W.moonPhase(wt), moon = W.moonArc(cal.hour, phase);
     const wx = W.weather(wt, seasonW, settings.weather);
     const wind = W.wind(T, wx.rain * .5 + wx.storm * .6);
-    const dt = S.lastT ? Math.min(1, T - S.lastT) : 0;
+    const dt = S.lastT ? W.clamp(T - S.lastT, 0, 1) : 0;
     S.lastT = T;
     S.cloudShift += dt * wind.dir * (.6 + wind.strength * 3.2);
     S.fogShift += dt * wind.dir * (.3 + wind.strength);
@@ -144,6 +180,8 @@ export async function createWatcher({ root, canvas }) {
     Object.assign(S, {
       T, wt, cal, seasonW, sun, phase, moon, full, wx, wind, light, golden, moonlight,
       festival: W.festival(cal),
+      lampK: 1 - W.smooth(.15, .5, light),
+      torchK: (1 - W.smooth(.15, .5, light)) * (.82 + .1 * Math.sin(T * 9.3) + .08 * Math.sin(T * 23.1)),
       tint: [0, 1, 2].map(j => W.lerp(nightTint[j], 1, light) * warm[j]),
       warm, bgK: W.lerp(.05, .34, light),
       fog: Math.max(wx.fog, sun.morning && sun.light < .9 && W.hash(cal.day, 61) < .25 + seasonW[3] * .25 ? (1 - sun.light) * .9 : 0),
@@ -184,8 +222,8 @@ export async function createWatcher({ root, canvas }) {
     const stormy = mix3(cloudCol, CLOUD.storm.map(v => v * (.3 + light * .7)), wx.storm * .8 + wx.rain * .3);
     const h = eng.horizon;
     // sun and moon positions (rise on the left, set on the right)
-    const sunXY = sun.s >= 0 ? [W.lerp(20, cols - 20, sun.s), h - 2 - sun.alt * (h - 10) * 1.35] : null;
-    const moonXY = S.moon ? [W.lerp(20, cols - 20, S.moon.s), h - 2 - S.moon.alt * (h - 16)] : null;
+    const sunXY = sun.s >= 0 ? [W.lerp(20 * sx, cols - 20 * sx, sun.s), h - 2 * sy - sun.alt * (h - 10 * sy) * 1.35] : null;
+    const moonXY = S.moon ? [W.lerp(20 * sx, cols - 20 * sx, S.moon.s), h - 2 * sy - S.moon.alt * (h - 16 * sy)] : null;
     S.sunXY = sunXY; S.moonXY = moonXY;
     const cover = .95 - wx.cloud * .62;          // cloud threshold: lower = more cloud
     for (let y = 0; y < skyRows && y < rows; y++) {
@@ -197,8 +235,8 @@ export async function createWatcher({ root, canvas }) {
         const j = i * 3;
         let r = row[0], g = row[1], b = row[2];
         // halo around the sun and moon
-        if (sunXY) { const d = Math.hypot((x - sunXY[0]) / 2, y - sunXY[1]); const k = Math.max(0, 1 - d / 40) ** 2 * (.5 + golden); r += 120 * k; g += 90 * k; b += 50 * k; }
-        if (moonXY) { const d = Math.hypot((x - moonXY[0]) / 2, y - moonXY[1]); const k = Math.max(0, 1 - d / 26) ** 2 * S.full * (1 - light); r += 30 * k; g += 36 * k; b += 50 * k; }
+        if (sunXY) { const d = Math.hypot((x - sunXY[0]) / 2, y - sunXY[1]); const k = Math.max(0, 1 - d / (40 * sy)) ** 2 * (.5 + golden); r += 120 * k; g += 90 * k; b += 50 * k; }
+        if (moonXY) { const d = Math.hypot((x - moonXY[0]) / 2, y - moonXY[1]); const k = Math.max(0, 1 - d / (26 * sy)) ** 2 * S.full * (1 - light); r += 30 * k; g += 36 * k; b += 50 * k; }
         glyph[i] = 0; bg[j] = r; bg[j + 1] = g; bg[j + 2] = b; glow[j] = glow[j + 1] = glow[j + 2] = 0;
       }
     }
@@ -214,14 +252,14 @@ export async function createWatcher({ root, canvas }) {
     actors.sky(S);   // things behind the clouds: far birds, a far dragon
     // clouds
     for (let y = 0; y < skyRows && y < rows; y++) {
-      const fadeLow = 1 - W.smooth(h - 30, h, y) * .5;
+      const fadeLow = 1 - W.smooth(h - 30 * sy, h, y) * .5;
       for (let x = 0; x < cols; x++) {
         const i = x + y * cols;
         if (KEY[i] !== 0) continue;
-        const d = (tileAt(x * .5 + S.cloudShift, y * .9) * .7 + tileAt(x * .21 - S.cloudShift * .4 + 200, y * .55 + 20) * .3) * fadeLow;
+        const d = (tileAt(x * .5 / sx + S.cloudShift, y * .9 / sy) * .7 + tileAt(x * .21 / sx - S.cloudShift * .4 + 200, y * .55 / sy + 20) * .3) * fadeLow;
         if (d < cover) continue;
         const k = Math.min(1, (d - cover) / .22), j = i * 3;
-        const under = .75 + .25 * (1 - (y % 6) / 6);
+        const under = .75 + .25 * (1 - (y / sy % 6) / 6);
         const c = [stormy[0] * under, stormy[1] * under, stormy[2] * under];
         glyph[i] = gi.get(k < .25 ? '.' : k < .5 ? '-' : k < .75 ? '~' : k < .92 ? '=' : '#');
         fg[j] = c[0]; fg[j + 1] = c[1]; fg[j + 2] = c[2];
@@ -233,7 +271,7 @@ export async function createWatcher({ root, canvas }) {
   }
 
   function drawMoon([mx, my]) {
-    const R = 7.5, ph = S.phase, k = Math.cos(2 * Math.PI * ph), waxing = ph < .5;
+    const R = 7.5 * sy, ph = S.phase, k = Math.cos(2 * Math.PI * ph), waxing = ph < .5;
     const day = S.light;
     for (let y = Math.floor(my - R); y <= my + R; y++) for (let x = Math.floor(mx - R * 2); x <= mx + R * 2; x++) {
       if (!isSky(x, y)) continue;
@@ -249,7 +287,7 @@ export async function createWatcher({ root, canvas }) {
   }
 
   function drawSun([sx, sy]) {
-    const R = 4.2, g = S.golden;
+    const R = 4.2 * rows / 153, g = S.golden;   // (sx, sy here are the sun's position)
     const core = mix3([255, 246, 210], [255, 176, 90], g), rim = mix3([255, 226, 150], [255, 120, 60], g);
     for (let y = Math.floor(sy - R); y <= sy + R; y++) for (let x = Math.floor(sx - R * 2); x <= sx + R * 2; x++) {
       if (!isSky(x, y)) continue;
@@ -268,14 +306,28 @@ export async function createWatcher({ root, canvas }) {
     const bgK = S.bgK, dir = wind.dir, str = wind.strength;
     const fogCol = S.fogCol;
     const snowC = [SNOW[0] * S.tint[0] * .8, SNOW[1] * S.tint[1] * .8, SNOW[2] * S.tint[2] * .85];
+    // this frame's gust wave: broad soft patches moving downwind, faster in a strong wind
+    const drift = T * dir * (6 + str * 26) * sx;
+    for (let x = 0; x < GUST.length; x++) {
+      const v = W.noise1((x - drift) / (55 * sx), 82) * .65 + W.noise1((x - drift * 1.4) / (17 * sx), 83) * .35;
+      GUST[x] = Math.max(0, v * .5 + .5 - (.62 - str * .3)) * 2.6 * Math.min(1, str * 1.6);
+    }
+    const lampK = S.lampK, torchK = S.torchK;
     for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
       const k = KEY[i];
       if (k === 0) continue;
       const j = i * 3, kj = k * 3, cls = CL[i], h = HS[i];
-      let r = KC[kj], g = KC[kj + 1], b = KC[kj + 2], gl = G0[i], e = 0;
+      let r = KC[kj], g = KC[kj + 1], b = KC[kj + 2], gl = G0[i], e = 0, lp = 0;
+      if (cls === CLS.g || cls === CLS.c) {
+        // a gust bends the blades over and catches the light, in soft patches rolling downwind
+        const gu = GUST[(x + ROWOFF[y]) % GUST.length];
+        if (gu > 0) {
+          if (cls === CLS.g && SWAY.has(gl) && cover < .3 && h < .35 + gu * .8) gl = BEND[dir > 0 ? 1 : 0];   // (snow-covered grass doesn't bend)
+          const sh = 1 + Math.min(.35, gu * .3);
+          r *= sh; g *= sh; b *= sh;
+        }
+      }
       if (cls === CLS.g) {
-        // gusts roll across the grass as narrow bands of bent blades
-        if (SWAY.has(gl) && Math.sin(x * .05 * dir + y * .11 + h * .5 - T * (1 + str * 2)) > .975 - str * .1) gl = BEND[dir > 0 ? 1 : 0];
         if (cover > 0) { const m = Math.min(1, cover * (.7 + .5 * h)); r += (snowC[0] - r) * m; g += (snowC[1] - g) * m; b += (snowC[2] - b) * m; }
       } else if (cls === CLS.t) {
         if (au > .05) {   // autumn: each leaf cell turns its own colour
@@ -286,6 +338,12 @@ export async function createWatcher({ root, canvas }) {
         const s = 1 + .1 * str * Math.sin(T * 3 + h * 40);
         r *= s; g *= s; b *= s;
         if (h < cover * .55) { r += (snowC[0] - r) * .85; g += (snowC[1] - g) * .85; b += (snowC[2] - b) * .85; }
+      } else if (cls === CLS.l) {
+        // lamp lanterns and wall torches: steady warm light after dusk
+        if (lampK > .02) {
+          const c = r > g * 1.4 ? [255, 150, 60].map(v => v * torchK) : [255, 214, 130].map(v => v * lampK);
+          r += (c[0] - r) * lampK; g += (c[1] - g) * lampK; b += (c[2] - b) * lampK; e = .8 * lampK;
+        }
       } else if (cls === CLS.c || cls === CLS.r) {
         if (cover > 0) { const m = Math.min(1, cover * (cls === CLS.c ? .8 + .4 * h : .5 + .4 * h)); r += (snowC[0] - r) * m; g += (snowC[1] - g) * m; b += (snowC[2] - b) * m; }
       } else if (cls === CLS.m) {
@@ -304,6 +362,8 @@ export async function createWatcher({ root, canvas }) {
       if (!e) {
         const f = fireAt(x, y);
         if (f > 0) { r = r * (1 + f * 1.4) + f * 60; g = g * (1 + f * .8) + f * 28; b = b * (1 + f * .25) + f * 6; }
+        lp = lampK ? LAMP[i] * lampK + TORCH[i] * torchK : 0;
+        if (lp > 0) { r = r * (1 + lp * 1.6) + lp * 120; g = g * (1 + lp * 1.1) + lp * 80; b = b * (1 + lp * .3) + lp * 22; }
         const q = fogAt(x, y);
         if (q > 0) { const m = Math.min(.92, q); r += (fogCol[0] - r) * m; g += (fogCol[1] - g) * m; b += (fogCol[2] - b) * m; }
       }
@@ -311,7 +371,40 @@ export async function createWatcher({ root, canvas }) {
       fg[j] = r; fg[j + 1] = g; fg[j + 2] = b;
       const bk = cover > 0 && cls <= CLS.r ? Math.max(bgK, cover * .32) : bgK;   // snow lights up the ground between glyphs
       bg[j] = r * bk; bg[j + 1] = g * bk; bg[j + 2] = b * bk;
-      glow[j] = r * e; glow[j + 1] = g * e; glow[j + 2] = b * e;
+      glow[j] = r * e + lp * 46; glow[j + 1] = g * e + lp * 30; glow[j + 2] = b * e + lp * 8;   // lamplight blooms a little
+    }
+  }
+
+  // Trees sway: each canopy row slides a cell or two downwind and back, more near the top of the tree
+  function swayPass() {
+    const { T, wind } = S, str = wind.strength;
+    if (str < .12) return;
+    for (const [y, x0, x1] of spans) {
+      const base = x0 - 4;
+      for (let x = x0 - 4; x <= x1 + 4; x++) {
+        const xi = Math.min(cols - 1, Math.max(0, x)), i = xi + y * cols, j = i * 3, q = x - base, qj = q * 3;
+        rowG[q] = glyph[i]; rowT[q] = CL[i] === CLS.t ? 1 : 0;
+        rowF[qj] = fg[j]; rowF[qj + 1] = fg[j + 1]; rowF[qj + 2] = fg[j + 2];
+        rowB[qj] = bg[j]; rowB[qj + 1] = bg[j + 1]; rowB[qj + 2] = bg[j + 2];
+        rowW[qj] = glow[j]; rowW[qj + 1] = glow[j + 1]; rowW[qj + 2] = glow[j + 2];
+      }
+      for (let x = x0; x <= x1; x++) {
+        const i = x + y * cols;
+        let hgt = SWH[i];
+        if (!hgt) for (let k = 1; k <= 4 && !hgt; k++) hgt = Math.max(x - k >= 0 ? SWH[i - k] : 0, x + k < cols ? SWH[i + k] : 0);
+        if (!hgt) continue;
+        const gust = GUST[(x + ROWOFF[y]) % GUST.length];
+        const lean = wind.dir * (str * .9 + gust * .9) + Math.sin(T * (1.3 + str) + x * .03 / sx) * str * .9;
+        const d = Math.round(lean * hgt * 1.6 * sx);
+        if (!d) continue;
+        const q = x - base, qs = q - d;
+        if (qs < 0 || qs >= rowG.length || (!rowT[q] && !rowT[qs])) continue;
+        const j = i * 3, qj = qs * 3;
+        glyph[i] = rowG[qs];
+        fg[j] = rowF[qj]; fg[j + 1] = rowF[qj + 1]; fg[j + 2] = rowF[qj + 2];
+        bg[j] = rowB[qj]; bg[j + 1] = rowB[qj + 1]; bg[j + 2] = rowB[qj + 2];
+        glow[j] = rowW[qj]; glow[j + 1] = rowW[qj + 1]; glow[j + 2] = rowW[qj + 2];
+      }
     }
   }
 
@@ -320,21 +413,21 @@ export async function createWatcher({ root, canvas }) {
     const { T, wx, wind } = S;
     const slant = wind.dir * (.15 + wind.strength * .6);
     if (wx.rain > .02) {
-      const N = Math.floor(wx.rain * 900), g = gi.get(Math.abs(slant) < .3 ? '|' : slant > 0 ? '\\' : '/');
+      const N = Math.floor(wx.rain * 900 * sx * sy), g = gi.get(Math.abs(slant) < .3 ? '|' : slant > 0 ? '\\' : '/');
       const c = mix3([60, 70, 95], [170, 185, 205], S.light);
       for (let k = 0; k < N; k++) {
-        const sp = 38 + W.hash(k, 1) * 20, y0 = W.hash(k, 2) * rows * 1.3;
+        const sp = (38 + W.hash(k, 1) * 20) * sy, y0 = W.hash(k, 2) * rows * 1.3;
         const yy = (y0 + T * sp) % (rows * 1.3) - rows * .15;
         const xx = W.hash(k, 3) * cols + yy * slant * 2;
         put(((xx % cols) + cols) % cols, yy, g, c, 0, false);
       }
     }
     if (wx.snow > .02) {
-      const N = Math.floor(wx.snow * 700), c = mix3([150, 160, 185], [240, 244, 250], S.light);
+      const N = Math.floor(wx.snow * 700 * sx * sy), c = mix3([150, 160, 185], [240, 244, 250], S.light);
       for (let k = 0; k < N; k++) {
-        const sp = 3 + W.hash(k, 4) * 4, y0 = W.hash(k, 5) * rows;
+        const sp = (3 + W.hash(k, 4) * 4) * sy, y0 = W.hash(k, 5) * rows;
         const yy = (y0 + T * sp) % rows;
-        const xx = W.hash(k, 6) * cols + yy * slant * 3 + Math.sin(T * .8 + k) * 2;
+        const xx = W.hash(k, 6) * cols + yy * slant * 3 + Math.sin(T * .8 + k) * 2 * sx;
         put(((xx % cols) + cols) % cols, yy, gi.get(W.hash(k, 7) < .3 ? '*' : '.'), c, 0, false);
       }
     }
@@ -342,9 +435,9 @@ export async function createWatcher({ root, canvas }) {
     if (wx.storm > .5) {
       const slot = Math.floor(T / 7), age = T - slot * 7 - W.hash(slot, 8) * 5;
       if (W.hash(slot, 9) < .55 && age > 0 && age < .35) {
-        let x = 60 + W.hash(slot, 10) * (cols - 120);
+        let x = (60 + W.hash(slot, 10) * (544 - 120)) * sx;
         for (let y = 0; y < eng.horizon + 5; y++) {
-          x += (W.hash(slot, y) - .5) * 4;
+          x += (W.hash(slot, y) - .5) * 4 * sx;
           put(x, y, gi.get(W.hash(y, slot) < .5 ? '/' : '\\'), [235, 240, 255], 1.5, false);
         }
         for (let i = 0; i < n * 3; i++) bg[i] += 40 * (1 - age / .35);
@@ -358,6 +451,7 @@ export async function createWatcher({ root, canvas }) {
     S.fire = actors.fireLight(S);
     landPass();
     skyPass();
+    swayPass();
     actors.draw(S);
     weatherPass();
     grid.draw();

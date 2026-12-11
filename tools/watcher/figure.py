@@ -291,6 +291,13 @@ SIT = dict(head=(54, 30), neck=(52, 39), sh=(49, 43), sh2=(51, 42), hip=(47, 70)
            pommel=(0, 0), ground=(60, 100))
 
 
+# Sitting on the ground with his back to a tree trunk: one leg stretched out, the other knee up, an arm resting on it
+REST = dict(head=(34, 49), neck=(33, 58), sh=(31, 62), sh2=(33, 61), hip=(38, 93), hip2=(36, 93),
+            el=(40, 78), ha=(55, 76), el2=(39, 80), ha2=(46, 95),
+            kn=(58, 92), an=(80, 94), toe=(86, 88), kn2=(56, 72), an2=(64, 93), toe2=(73, 99),
+            pommel=(0, 0), ground=(60, 100))
+
+
 def log_seat(p, x0, x1, y):
     p.limb((x0, y), (x1, y), 6, 6, '#6a4626', mat='wood', tex='wood', tscale=.8, vol=5, rim=.35)
     p.ellipse(x1, y, 3.2, 6, '#a07a4a', mat='wood', vol=2, rim=.4)

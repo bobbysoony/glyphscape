@@ -229,3 +229,18 @@ def firework(rows, colour='red', kind='peony', stage=1, seed=17):
     if stage == 1:
         p.glow(cx, cy, 3, hot, 1)
     return p
+
+
+def sheep(rows, graze=False, seed=30, wool='#e4e0d4'):
+    """A sheep side-on, facing right: woolly body, dark face and legs. graze: head down in the grass."""
+    p = Pic(70, 50, rows, seed)
+    for x in (16, 22, 44, 50):
+        p.path([(x, 34), (x + (1 if x > 30 else -1), 48)], 2.4, '#2a2622', mat='solid')
+    p.ellipse(33, 28, 21, 11, wool, mat='fur', tex='fur', tscale=.6, vol=6, rim=.4)
+    for cx, cy in ((18, 22), (28, 19), (40, 19), (48, 23)):
+        p.ellipse(cx, cy, 6, 5, wool, mat='fur', tex='fur', tscale=.6, vol=4)
+    hx, hy = (57, 36) if graze else (58, 20)
+    p.limb((50, 26), (hx, hy), 5, 4, wool, mat='fur', vol=3)
+    p.ellipse(hx + 3, hy + (3 if graze else 1), 4.5, 3.6, '#2e2a26', rot=50 if graze else 20, mat='skin', vol=2)
+    p.ellipse(hx - 1, hy - 2, 2, 1.2, '#2e2a26', mat='skin', vol=1)
+    return p
