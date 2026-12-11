@@ -25,6 +25,8 @@ The default preset is a whole living valley at 720x203 characters: a commander k
 
 How it's built: everything in the scene was drawn as shaded shapes in Python (`tools/watcher/`) and converted to ASCII at several sizes (`art/watcher/*.json`). In the browser, `core/watcher/` works out the moment from the time (seeded, so the same minute always looks the same) and `core/glgrid.js` draws all ~146,000 cells in one WebGL pass, with each cell's glyph, colour, background and glow. Preview any moment at `/watcher/?t=2026-12-31T23:59` (also `clock=`, `weather=`, `season=`, `traffic=`, and `show=dragon|goblins|fireworks`). Rebuild the art with `python tools/watcher/bake_base.py` (it places every house beside a road, never on one, and adds the lamps) and `python tools/watcher/bake_sprites.py` (needs Pillow, NumPy and a JetBrains Mono .ttf, set by `GLYPH_FONT`).
 
+Auto-update: `python tools/autoupdate.py --install` (once, on the PC that runs Wallpaper Engine) checks GitHub every minute, fast-forwards the checked-out branch and rebuilds, so a pushed change appears on the desktop by itself. It never touches local changes; see `dist/autoupdate.log`.
+
 ## How it works
 
 - **Art is data, in layers.** Each artwork is a JSON file of same-shaped grids: `chars` (which glyph is in each cell), `fg` (which palette colour) and an optional `fx` (which effect). They load into flat typed arrays indexed `x + y * cols`. Animated art is a list of `frames`, each with its own `ms`.
