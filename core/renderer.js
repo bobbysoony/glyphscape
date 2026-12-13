@@ -68,6 +68,7 @@ export function createRenderer(canvas, { glow = null } = {}) {
   const elapsed = now => (now - startTime) / 1000;
 
   function composeInto(buf, now) {
+    art.sample?.();
     const frame = opts.playing ? frameAt(art.frames, now - startTime) : 0;
     const t = elapsed(now) * opts.speed;
     ripples = ripples.filter(r => t - r.t < 3);
@@ -107,6 +108,11 @@ export function createRenderer(canvas, { glow = null } = {}) {
   }
 
   return {
+    clear() {
+      cancelAnimationFrame(loop);
+      art = shown = next = grid = null;
+      atlasKey = '';
+    },
     setArt(a) {
       art = a;
       const n = a.cols * a.rows;

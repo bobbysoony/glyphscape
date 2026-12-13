@@ -5,7 +5,7 @@
 
 export const RAMP = ' .:-=+*#%@';     // Paul Bourke's 10-step ramp, dark to light
 const KEYS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16 - 0.5);
+export const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16 - 0.5);
 
 // Ramp glyph for a brightness 0..1 (the editor's colour brush uses this)
 export const glyphFor = lum => RAMP[Math.min(RAMP.length - 1, Math.max(0, Math.round(lum * (RAMP.length - 1))))];

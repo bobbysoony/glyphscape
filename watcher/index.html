@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The Watcher</title>
+  <link rel="stylesheet" href="../core/stage.css">
+</head>
+<body>
+  <canvas id="scene" class="stage"></canvas>
+  <script type="module">
+    // Preview page for the living scene. ?t=2026-12-10T22:00 shows a given moment; ?clock=hour runs a day per hour.
+    import { createWatcher } from '../core/watcher/scene.js';
+    const q = new URLSearchParams(location.search);
+    const w = await createWatcher({ root: new URL('../', import.meta.url), canvas: document.getElementById('scene') });
+    const opts = Object.fromEntries([...q].filter(([k]) => k !== 't'));
+    if (q.has('t')) opts.offsetMs = new Date(q.get('t')).getTime() - Date.now();
+    w.apply(opts);
+    window.watcher = w;
+  </script>
+</body>
+</html>
