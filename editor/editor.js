@@ -1,3 +1,4 @@
+import { isVideo, importVideo } from '../core/video.js';
 // Paint-style ASCII editor. It edits a plain document (rows of single characters per layer)
 // and shows it through the same core renderer as the wallpaper, so what you paint is what you get.
 import { createRenderer, loadFont } from '../core/renderer.js';
@@ -299,8 +300,29 @@ $('import').onclick = () => $('fileImage').click();
 $('fileImage').onchange = async e => {
   const file = e.target.files[0]; e.target.value = '';
   if (!file) return;
-  try { const art = await fileToArt(file, cols(), file.name); art.name = file.name.replace(/\.\w+$/, ''); snapshot(); setDoc(fromJSON(art)); }
-  catch (err) { alertError(`Couldn't import ${file.name}: ${err.message}`); }
+  const modal = $('conversion');
+  try {
+    let art;
+    if (isVideo(file)) {
+      const controller = new AbortController();
+      $('progress').textContent = 'Opening video…';
+      modal.oncancel = $('cancelVideo').onclick = () => controller.abort();
+      modal.showModal();
+      art = await importVideo(file, cols(), controller, (n, total) => {
+        $('progress').textContent = `Converting frame ${n} of ${total}…`;
+      });
+    } else art = await fileToArt(file, cols(), file.name);
+    art.name = file.name.replace(/\.\w+$/, '');
+    const next = fromJSON(art);
+    snapshot();
+    setDoc(next);
+    if (isVideo(file)) status(`Imported ${next.frames.length} frames. Press Play to preview.`);
+  } catch (err) {
+    if (err.name !== 'AbortError') alertError(`Couldn't import ${file.name}: ${err.message}`);
+  } finally {
+    modal.close();
+    modal.oncancel = $('cancelVideo').onclick = null;
+  }
 };
 
 const slug = () => (doc.name || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'untitled';
@@ -371,6 +393,7 @@ function alertError(msg) { console.error(msg); status('⚠ ' + msg); }
 
 // ---------- keyboard ----------
 addEventListener('keydown', e => {
+  if ($('conversion').open) return;
   if (e.target.matches('input:not([type=radio]):not([type=checkbox]), select')) return;
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); return undoLast(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;

@@ -14,7 +14,9 @@ window.wallpaperPropertyListener = {
     const changed = {};
     for (const k of KEYS) if (props[k]) changed[k] = props[k].value;
     // A file property gives a bare path; empty means the user cleared it
-    if (props.image) changed.image = props.image.value ? 'file:///' + props.image.value : '';
+    for (const key of ['image', 'video']) {
+      if (props[key]) changed[key] = props[key].value ? 'file:///' + props[key].value.replaceAll('%', '%25').replaceAll('#', '%23') : '';
+    }
     if (app) app.apply(changed).catch(showError);
     else Object.assign(pending, changed);
   },

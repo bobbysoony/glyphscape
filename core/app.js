@@ -1,3 +1,4 @@
+import { liveVideo } from './video.js';
 // Everything a full-screen shell needs, shared by the Wallpaper Engine wallpaper and the
 // GitHub Pages demo: load presets or the user's own image, and turn settings into renderer options.
 // The shells only feed settings in, so the core never knows which one it's running in.
@@ -7,7 +8,7 @@ import { fileToArt } from './convert.js';
 import { createWatcher, WATCHER_DEFAULTS } from './watcher/scene.js';
 
 export const DEFAULTS = {
-  preset: 'the-watcher', image: '', detail: 120,
+  preset: 'the-watcher', image: '', video: '', detail: 120,
   style: 'full', glyphs: 'chars', animation: 'none', speed: 1,
   glow: false, scanlines: false, ripple: true,
   ...WATCHER_DEFAULTS, glow: false,   // the living scene's own settings (clock, weather, season, traffic, events)
@@ -28,7 +29,9 @@ export async function createApp({ root, canvas, glow, scanlines }) {
     return manifest.presets.find(p => p.id === id) ?? manifest.presets[0];
   };
 
-  async function loadArt() {
+  let active;
+  async function loadArt(signal) {
+    if (settings.video) return liveVideo(settings.video, Math.max(1, Math.round(settings.detail) || 1), signal);
     if (settings.image) {
       let src;
       try { src = await (await fetch(settings.image)).blob(); }
@@ -42,28 +45,48 @@ export async function createApp({ root, canvas, glow, scanlines }) {
 
   async function apply(changed) {
     Object.assign(settings, changed);
-    const scene = !settings.image && presetEntry().scene;
-    for (const el of [canvas, glow]) if (el) el.hidden = !!scene;
+    const scene = !settings.video && !settings.image && presetEntry().scene;
+    if (scanlines) scanlines.hidden = !settings.scanlines;
     if (scene) {
+      active?.abort();
+      loaded = null;
+      renderer.clear();
+      canvas.style.display = 'none';
+      if (glow) glow.style.display = 'none';
       if (!watcher) {
         sceneCanvas = Object.assign(document.createElement('canvas'), { className: 'stage' });
         canvas.after(sceneCanvas);
-        watcher = await createWatcher({ root, canvas: sceneCanvas });
+        watcher = createWatcher({ root, canvas: sceneCanvas });
       }
-      watcher.apply(Object.fromEntries(SCENE_KEYS.map(k => [k, settings[k]])));
-      if (scanlines) scanlines.hidden = !settings.scanlines;
-      loaded = null;
+      const pending = watcher;
+      const instance = await pending;
+      if (watcher !== pending) return;
+      instance.apply(Object.fromEntries(SCENE_KEYS.map(k => [k, settings[k]])));
       return;
     }
-    if (watcher) { watcher.stop(); sceneCanvas.remove(); watcher = null; }
+    if (watcher) {
+      watcher.then(instance => instance.stop(), () => {});
+      sceneCanvas.remove();
+      watcher = null;
+    }
+    canvas.style.display = '';
     renderer.setOptions({ style: settings.style, mode: settings.glyphs, anim: settings.animation, speed: settings.speed, glow: settings.glow });
-    if (scanlines) scanlines.hidden = !settings.scanlines;
     renderer.setCols(settings.detail);
-    const want = settings.image ? `${settings.image}@${settings.detail}` : settings.preset;
-    if (want !== loaded) {
-      loaded = want;
-      try { renderer.setArt(await loadArt()); }
-      catch (err) { if (settings.image) { console.error('could not load image', err); settings.image = ''; return apply({}); } throw err; }
+    const source = settings.video || settings.image;
+    const want = source ? JSON.stringify([settings.video, settings.image, settings.detail]) : settings.preset;
+    if (want === loaded) return;
+    loaded = want;
+    active?.abort();
+    active = new AbortController();
+    const { signal } = active;
+    try {
+      const art = await loadArt(signal);
+      if (!signal.aborted) renderer.setArt(art);
+    } catch (err) {
+      if (signal.aborted) return;
+      if (!source) throw err;
+      await apply({ image: '', video: '' });
+      throw err;
     }
   }
 
@@ -74,6 +97,7 @@ export async function createApp({ root, canvas, glow, scanlines }) {
       if (text === manifestText) return;
       manifest = JSON.parse(text);
       manifestText = text;
+      if (settings.video || settings.image) return;
       loaded = null;
       await apply({});
     } catch (err) { console.error('could not reload art', err); }   // e.g. caught mid-write; the next check retries

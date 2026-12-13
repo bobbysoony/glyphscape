@@ -35,6 +35,7 @@ def properties(presets):
     return {
         "preset": combo(0, "Art", "the-watcher", [("latest", "Latest saved from the editor")] + [(p["id"], p["name"]) for p in presets]),
         "image": {"order": 1, "text": "Or pick a picture / GIF", "type": "file", "fileType": "image", "value": ""},
+        "video": {"order": 15, "text": "Video override (WebM)", "type": "file", "fileType": "video", "value": ""},
         "detail": {"order": 2, "text": "Detail (characters across)", "type": "slider", "value": 120, "min": 20, "max": 1000, "fraction": False},
         "style": combo(3, "Colour", "full", [("full", "Full colour"), ("blue", "Blue glow"), ("green", "Retro green")]),
         "glyphs": combo(4, "Glyphs", "chars", [("chars", "Characters"), ("led", "LED dots"), ("halftone", "Halftone dots")]),

@@ -18,14 +18,18 @@
       </div>
     </details>
     <button id="load">Open…</button>
-    <button id="import" title="Convert a picture or GIF into ASCII at the current size">Import image…</button>
+    <button id="import" title="Convert an image, GIF or video clip into ASCII at the current size">Import image / video…</button>
     <button id="save" title="Download the art file">Download</button>
     <button id="saveFolder" class="primary" title="Puts this art on your Wallpaper Engine wallpaper. The first time, pick the dist/wallpaper folder">Save to wallpaper</button>
     <input id="name" class="doc-name" placeholder="Untitled" aria-label="Artwork name">
     <a class="demo-link" href="../demo/">Open demo ↗</a>
     <input id="fileJson" type="file" accept=".json,application/json" hidden>
-    <input id="fileImage" type="file" accept="image/*" hidden>
+    <input id="fileImage" type="file" accept="image/*,video/*,.mp4,.webm,.mov,.m4v,.ogv,.mkv" hidden>
   </header>
+  <dialog id="conversion">
+    <p id="progress">Opening video…</p>
+    <button id="cancelVideo">Cancel</button>
+  </dialog>
 
   <nav class="toolbar" aria-label="Tools">
     <button class="tool" data-tool="brush" title="Colour brush (B): paints colour, picks the glyph from its brightness"><span aria-hidden="true">🖌</span><span class="sr">Colour brush</span></button>

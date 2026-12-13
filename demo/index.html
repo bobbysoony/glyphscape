@@ -29,7 +29,8 @@
   <form class="panel" id="panel">
     <h1>glyphscape</h1>
     <label>Preset <select name="preset"></select></label>
-    <label>Your image <input type="file" name="image" accept="image/*"></label>
+    <label>Image / video <input type="file" name="image" accept="image/*,video/*,.mp4,.webm,.mov,.m4v,.ogv,.mkv"></label>
+    <small id="feedback" role="status"></small>
     <label>Detail <input type="number" name="detail" min="1" step="10" title="Characters across. Any number; past about 400 the glyphs get too small to read"></label>
     <label>Style <select name="style"></select></label>
     <label>Glyphs <select name="glyphs"></select></label>

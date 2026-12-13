@@ -1,3 +1,4 @@
+import { isVideo } from '../core/video.js';
 // GitHub Pages demo: the same app as the wallpaper, with HTML controls instead of
 // Wallpaper Engine's property panel feeding it settings.
 import { createApp } from '../core/app.js';
@@ -32,18 +33,30 @@ for (const [k, v] of Object.entries(app.settings)) {
   if (el.type === 'checkbox') el.checked = v; else el.value = v;
 }
 
-let imageUrl = '';
-form.addEventListener('change', e => {
+let mediaUrl = '';
+const feedback = document.getElementById('feedback');
+form.addEventListener('change', async e => {
   const el = e.target;
-  if (el.type === 'file') {
-    if (imageUrl) URL.revokeObjectURL(imageUrl);
-    imageUrl = el.files[0] ? URL.createObjectURL(el.files[0]) : '';
-    return app.apply({ image: imageUrl });
-  }
   const value = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value;
-  // Picking a preset drops your image, so the dropdown always does something
-  if (el.name === 'preset') { form.elements.image.value = ''; return app.apply({ preset: value, image: '' }); }
-  app.apply({ [el.name]: value });
+  const changed = { [el.name]: value };
+  if (el.type === 'file' || el.name === 'preset') {
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    const file = el.files?.[0];
+    mediaUrl = file ? URL.createObjectURL(file) : '';
+    changed.video = file && isVideo(file) ? mediaUrl : '';
+    changed.image = changed.video ? '' : mediaUrl;
+    if (!file) form.elements.image.value = '';
+    form.elements.preset.value = file ? '' : app.settings.preset;
+    feedback.textContent = '';
+  }
+  try { await app.apply(changed); }
+  catch (err) {
+    feedback.textContent = err.message;
+    form.elements.preset.value = app.settings.preset;
+    form.elements.image.value = '';
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    mediaUrl = '';
+  }
 });
 // Clicks on the panel shouldn't send ripples through the art behind it
 for (const el of [form, toggle]) el.addEventListener('pointerdown', e => e.stopPropagation());
