@@ -176,7 +176,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
   // ---------- the windmill turns with the wind; chimneys smoke when it's cold or dinner time ----------
   function drawVillage(S) {
     const mv = pick(sprites, 'windmill', 24 * sy);
-    stamp(mv.frames[Math.floor(sails) % mv.frames.length], eng.mill[0] - 14 * sx, eng.mill[1] - 3 * sy);   // beside the end of its lane, off the road
+    stamp(mv.frames[Math.floor(sails) % mv.frames.length], ...eng.windmill);   // on its knoll at the end of the mill lane
     const h = S.cal.hour;
     if (h > 6 && h < 9 || h > 17 && h < 23 || S.seasonW[3] > .5) {
       eng.chimneys.forEach(([x, y], i) => { if (W.hash(i, S.cal.day) < .6) smoke(S, x, y, .8, 9, .7 * sy); });
@@ -188,13 +188,10 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
     const f = W.clamp(t) * (pts.length - 1), j = Math.min(pts.length - 2, Math.floor(f)), q = f - j;
     return [W.lerp(pts[j][0], pts[j + 1][0], q), W.lerp(pts[j][1], pts[j + 1][1], q)];
   };
-  // [road, from, to (fraction along it), who, seconds per round trip]
-  const FOLK = [[10, .1, .35, 'walker-peasant', 64], [10, .45, .7, 'walker-merchant', 80], [9, .12, .4, 'walker-peasant', 72],
-                [9, .5, .78, 'walker-hunter', 90], [5, .25, .55, 'walker-merchant', 70], [6, .08, .3, 'walker-peasant', 60],
-                [3, .02, .02, 'walker-pilgrim', 1], [3, .035, .035, 'walker-peasant', 1], [4, .55, .85, 'walker-guard', 84]];
+  // eng.folk: [road, from, to (fraction along it), who, seconds per round trip], set by the world painter
   function drawFolk(S) {
     if (S.light < .3 || S.wx.rain > .5) return;
-    FOLK.forEach(([ri, t0, t1, name, P], k) => {
+    eng.folk.forEach(([ri, t0, t1, name, P], k) => {
       const pts = eng.roads[ri];
       if (!pts || pts.length < 2) return;
       // out along the lane, a pause, back again, another pause
@@ -207,11 +204,11 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
       const L = Math.hypot(...[0, 1].map(j => along(pts, t1)[j] - along(pts, t0)[j]));
       const f = moving ? Math.floor(leg * L / (STEP.walk * v.u) * v.frames.length) % v.frames.length : 0;
       const goingB = c < .5;
-      stamp(v.frames[f], x, y, { flip: t1 === t0 ? k % 2 === 0 : (goingB ? xb < xa : xa < xb) });
+      stamp(v.frames[f], x, y, { flip: t1 === t0 ? k % 2 === 0 : (goingB ? xb < xa : xa < xb), depth: y });
     });
   }
   // A small flock grazing behind the hill: each sheep ambles about its own spot, head down most of the time
-  const PASTURE = [at(158, 114), at(216, 124)];
+  const PASTURE = eng.pasture;
   function drawSheep(S) {
     if (S.wx.cover > .5) return;    // in the fold when there's snow on the ground
     const flock = [];
@@ -224,7 +221,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
     flock.sort((a, b) => a.y - b.y);
     for (const sh of flock) {
       const v = pick(sprites, 'sheep', eng.personRows[Math.round(sh.y)]);
-      if (v) stamp(v.frames[sh.up ? 1 : 0], sh.x, sh.y, { flip: sh.left });
+      if (v) stamp(v.frames[sh.up ? 1 : 0], sh.x, sh.y, { flip: sh.left, depth: sh.y });
     }
   }
 
@@ -266,7 +263,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
       if (!v) continue;
       const step = /^(rider|wagon|caravan|mule)/.test(tr.name) ? STEP.horse : STEP.walk;
       const f = Math.floor(tr.d / (step * v.u) * v.frames.length) % v.frames.length;
-      stamp(v.frames[f], at.x, at.y, { flip: at.dx < 0 });
+      stamp(v.frames[f], at.x, at.y, { flip: at.dx < 0, depth: at.y });
     }
   }
 
@@ -299,7 +296,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
       x = W.lerp(l2r ? -40 * sx : cols + 40 * sx, l2r ? cols + 40 * sx : -40 * sx, p); y = (14 + r(9) * 26 + Math.sin(p * 9) * 2) * sy; u = wyvern ? 8 : 10; dx = l2r ? 1 : -1;
     } else if (kind === 'circle') { // circles the castle spires twice
       const a = p * Math.PI * 4 + r(10) * 6;
-      x = (430 + Math.cos(a) * (p < .1 || p > .9 ? 140 : 60)) * sx; y = (30 + Math.sin(a) * 10 - (1 - Math.sin(p * Math.PI)) * 30) * sy; u = wyvern ? 12 : 15; dx = -Math.sin(a);
+      x = eng.castle[0] + Math.cos(a) * (p < .1 || p > .9 ? 140 : 60) * sx; y = eng.castle[1] + (Math.sin(a) * 10 - (1 - Math.sin(p * Math.PI)) * 30) * sy; u = wyvern ? 12 : 15; dx = -Math.sin(a);
     } else {                        // swoops close over the valley and breathes fire
       x = W.lerp(cols + 60 * sx, -60 * sx, p); y = (20 + Math.sin(p * Math.PI) * 28) * sy; u = wyvern ? 16 : 22; dx = -1;
     }
@@ -320,7 +317,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
     if (!at) return;
     const u = eng.personRows[Math.round(W.clamp(at.y, 0, rows - 1))];
     const v = pick(sprites, name, u);
-    stamp(v.frames[Math.floor(a * 2) % v.frames.length], at.x, at.y, { flip: name === 'goblins' ? (at.dx < 0) !== flip : false });
+    stamp(v.frames[Math.floor(a * 2) % v.frames.length], at.x, at.y, { flip: name === 'goblins' ? (at.dx < 0) !== flip : false, depth: at.y });
   }
   const FW = ['fw-red', 'fw-gold', 'fw-green', 'fw-blue', 'fw-purple', 'fw-pink', 'fw-white', 'fw-teal', 'fw-ring', 'fw-crackle', 'fw-willow', 'fw-multi'];
   function fireworks(S, busy) {
@@ -329,7 +326,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
       if (W.hash(s, 20) > .35 * busy) continue;
       const a = T - s * .9 - W.hash(s, 21) * .5;
       if (a < 0 || a > 3.2) continue;
-      const x = (370 + W.hash(s, 22) * 130) * sx, top = (12 + W.hash(s, 23) * 26) * sy, base = 78 * sy;
+      const x = eng.castle[0] + (W.hash(s, 22) - .5) * 130 * sx, top = (12 + W.hash(s, 23) * 26) * sy, base = eng.castle[1] + 30 * sy;
       if (a < 1) {                      // the rocket climbing, with a spark trail
         const y = W.lerp(base, top, Math.sqrt(a));
         put(x, y, G('|'), [255, 230, 170], .8, false);
@@ -548,6 +545,6 @@ export function buildGraph(roadList, eng, cols, rows) {
       if (!cache.has(key)) cache.set(key, shortest(a, b));
       return cache.get(key);
     },
-    byName: { valley: path(roadList[11].slice().reverse().concat(roadList[12].slice(1))) },
+    byName: { valley: path(roadList[eng.valley].slice().reverse()) },   // from the far pass down toward the town
   };
 }

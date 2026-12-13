@@ -81,3 +81,23 @@ test('no building stands on a road, and the lamps and torches are there', () => 
   assert.equal(onRoad, 0, 'building cells touching a road');
   assert.ok(base.engine.lamps.length >= 8 && base.engine.torches.length >= 8);
 });
+
+test('the world painter hands the actors everything they need', () => {
+  const e = base.engine;
+  for (const k of ['castle', 'windmill', 'mill', 'pasture', 'fire', 'tree', 'hill', 'chimneys', 'flags']) assert.ok(e[k], `engine.${k}`);
+  assert.equal(e.personRows.length, base.rows);
+  for (const [ri, t0, t1] of e.folk) assert.ok(e.roads[ri]?.length > 1 && t0 >= 0 && t1 <= 1, `folk road ${ri}`);
+  assert.ok(e.roads[e.valley].length > 1, 'valley road for the goblin raids');
+  const windows = base.cells.filter(k => base.keys[k].c === 'L').length;
+  assert.ok(windows > 200, `lit windows: ${windows}`);
+});
+
+test('standing things know their foot row, so travellers behind them pass behind', () => {
+  const { cols, rows, foot, engine: e } = base;
+  const ft = new Uint8Array(cols * rows);
+  for (let k = 0; k < foot.length; k += 3) ft.fill(foot[k + 2], foot[k], foot[k] + foot[k + 1]);
+  const [tx, ty] = e.tree, trunk = ft[Math.round(tx) + (Math.round(ty) - 3) * cols];
+  assert.ok(Math.abs(trunk - ty) < 3, `the oak's trunk stands at row ${trunk}, its root is at ${ty}`);
+  const [gx, gy] = e.gate;   // nothing stands in front of travellers walking in at the town gate
+  for (let y = gy - 6; y < gy; y++) assert.ok(ft[Math.round(gx) + y * cols] <= gy + .5, `row ${y} at the gate`);
+});

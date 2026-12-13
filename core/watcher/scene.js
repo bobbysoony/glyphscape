@@ -8,7 +8,7 @@ import { loadSprites, pick } from './sprites.js';
 import { createActors } from './actors.js';
 
 const CHARSET = [' ', ...Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)), '·'];
-const CLS = { sky: 0, g: 1, t: 2, c: 3, r: 4, s: 5, m: 6, n: 7, w: 8, L: 9, f: 10, d: 11, x: 12, k: 13, b: 14, l: 15 };
+const CLS = { sky: 0, g: 1, t: 2, c: 3, r: 4, s: 5, m: 6, n: 7, w: 8, L: 9, f: 10, d: 11, x: 12, k: 13, b: 14, l: 15, e: 16, o: 17 };
 const FPS = 30;
 export const WATCHER_DEFAULTS = { clock: 'real', weather: 'auto', season: 'auto', traffic: 'normal', events: 'normal', glow: true };
 // Choices for each setting, as [value, label]. build.py has the same lists for Wallpaper Engine's panel.
@@ -43,6 +43,8 @@ export async function createWatcher({ root, canvas }) {
   const NIGHT = new Float32Array(K * 3), DAY = new Float32Array(K * 3), KCLS = new Uint8Array(K), KC = new Float32Array(K * 3);
   base.keys.forEach((k, i) => { NIGHT.set(hex(k.n), i * 3); DAY.set(hex(k.d), i * 3); KCLS[i] = CLS[k.c] ?? CLS.k; });
   const G0 = new Uint8Array(n), KEY = new Uint16Array(base.cells), CL = new Uint8Array(n), HS = new Float32Array(n);
+  const FT = new Uint8Array(n);   // grid row each standing thing's foot is on (0 = ground): travellers further back go behind it
+  for (let k = 0, f = base.foot || []; k < f.length; k += 3) FT.fill(f[k + 2], f[k], f[k] + f[k + 1]);
   base.glyphs.forEach((row, y) => [...row].forEach((ch, x) => { G0[x + y * cols] = gi.get(ch) ?? 0; }));
   for (let i = 0; i < n; i++) { CL[i] = KCLS[KEY[i]]; HS[i] = W.hash(i, 99); }
   const SWAY = new Set([...",;'\"`"].map(c => gi.get(c)));
@@ -146,11 +148,13 @@ export async function createWatcher({ root, canvas }) {
     if (emit) { glow[j] += c[0] * emit; glow[j + 1] += c[1] * emit; glow[j + 2] += c[2] * emit; }
   }
   // Stamp a sprite frame with its anchor (bottom centre) on (x, y). skyOnly: hide it behind the land.
-  function stamp(frame, x, y, { flip = false, skyOnly = false, glowAmt = .5, fade = 1 } = {}) {
+  // depth: the row the sprite stands on; anything standing nearer than that covers it
+  function stamp(frame, x, y, { flip = false, skyOnly = false, glowAmt = .5, fade = 1, depth = 0 } = {}) {
     x = Math.round(x); y = Math.round(y);
     for (const c of frame.cells) {
       const cx = x + (flip ? -c.dx : c.dx), cy = y + c.dy;
       if (skyOnly && !isSky(cx, cy)) continue;
+      if (depth && cx >= 0 && cx < cols && cy >= 0 && cy < rows && FT[cx + cy * cols] > depth + .5) continue;
       const col = fade < 1 ? c.col.map(v => v * fade) : c.col;
       put(cx, cy, flip ? c.gm : c.g, col, c.emit ? glowAmt * fade : 0);
     }
@@ -183,7 +187,7 @@ export async function createWatcher({ root, canvas }) {
       lampK: 1 - W.smooth(.15, .5, light),
       torchK: (1 - W.smooth(.15, .5, light)) * (.82 + .1 * Math.sin(T * 9.3) + .08 * Math.sin(T * 23.1)),
       tint: [0, 1, 2].map(j => W.lerp(nightTint[j], 1, light) * warm[j]),
-      warm, bgK: W.lerp(.05, .34, light),
+      warm, bgK: W.lerp(.05, .42, light),
       fog: Math.max(wx.fog, sun.morning && sun.light < .9 && W.hash(cal.day, 61) < .25 + seasonW[3] * .25 ? (1 - sun.light) * .9 : 0),
       fogCol: mix3([38, 46, 64], [205, 208, 212], light).map((v, j) => v * warm[j]),
     });
@@ -200,8 +204,8 @@ export async function createWatcher({ root, canvas }) {
         d0 *= sp * .95 + su * 1.06 + au * 1.18 + wi * .86; d1 *= sp * 1.1 + su + au * .9 + wi * .84; d2 *= sp * .9 + su * .82 + au * .55 + wi * .82;
       } else if (cls === CLS.t) {
         d0 *= sp * .95 + su + au + wi * .7; d1 *= sp * 1.08 + su + au + wi * .74; d2 *= sp * .95 + su * .9 + au + wi * .76;
-      } else if (cls === CLS.c) {   // crops: green shoots, gold, stubble, bare
-        const t = [[110, 150, 70], [d0, d1, d2], [150, 118, 80], [118, 104, 90]];
+      } else if (cls === CLS.c) {   // crops: green shoots, gold (each strip its own shade), stubble, bare
+        const k = (d0 + d1 + d2) / 400, t = [[110 * k, 150 * k, 70 * k], [d0, d1, d2], [150 * k, 118 * k, 80 * k], [118 * k, 104 * k, 90 * k]];
         [d0, d1, d2] = [0, 1, 2].map(q => sp * t[0][q] + su * t[1][q] + au * t[2][q] + wi * t[3][q]);
       }
       for (let q = 0; q < 3; q++) {
@@ -226,6 +230,7 @@ export async function createWatcher({ root, canvas }) {
     const moonXY = S.moon ? [W.lerp(20 * sx, cols - 20 * sx, S.moon.s), h - 2 * sy - S.moon.alt * (h - 16 * sy)] : null;
     S.sunXY = sunXY; S.moonXY = moonXY;
     const cover = .95 - wx.cloud * .62;          // cloud threshold: lower = more cloud
+    const veil = S.veil = W.smooth(.3, .9, wx.cloud);   // how much an overcast sky hides the sun and moon
     for (let y = 0; y < skyRows && y < rows; y++) {
       const t = Math.pow(y / h, 1.4);
       const row = grey(mix3(top, low, Math.min(1, t)), wx.cloud * .7);
@@ -235,8 +240,8 @@ export async function createWatcher({ root, canvas }) {
         const j = i * 3;
         let r = row[0], g = row[1], b = row[2];
         // halo around the sun and moon
-        if (sunXY) { const d = Math.hypot((x - sunXY[0]) / 2, y - sunXY[1]); const k = Math.max(0, 1 - d / (40 * sy)) ** 2 * (.5 + golden); r += 120 * k; g += 90 * k; b += 50 * k; }
-        if (moonXY) { const d = Math.hypot((x - moonXY[0]) / 2, y - moonXY[1]); const k = Math.max(0, 1 - d / (26 * sy)) ** 2 * S.full * (1 - light); r += 30 * k; g += 36 * k; b += 50 * k; }
+        if (sunXY) { const d = Math.hypot((x - sunXY[0]) / 2, y - sunXY[1]); const k = Math.max(0, 1 - d / (40 * sy)) ** 2 * (.5 + golden) * (1 - veil * .8); r += 120 * k; g += 90 * k; b += 50 * k; }
+        if (moonXY) { const d = Math.hypot((x - moonXY[0]) / 2, y - moonXY[1]); const k = Math.max(0, 1 - d / (26 * sy)) ** 2 * S.full * (1 - light) * (1 - veil); r += 30 * k; g += 36 * k; b += 50 * k; }
         glyph[i] = 0; bg[j] = r; bg[j + 1] = g; bg[j + 2] = b; glow[j] = glow[j + 1] = glow[j + 2] = 0;
       }
     }
@@ -280,7 +285,7 @@ export async function createWatcher({ root, canvas }) {
       const edge = Math.sqrt(Math.max(0, 1 - ny * ny));
       const lit = (waxing ? nx : -nx) > k * edge;
       const crater = Math.sin(x * .45) * Math.sin(y * .9) > .55 || Math.hypot(x - mx + 6, (y - my + 2) * 2) < 3;
-      const a = (1 - day * .75);
+      const a = (1 - day * .75) * (1 - S.veil * .85);
       if (lit) put(x, y, gi.get(d > .88 ? 'O' : crater ? 'o' : '@'), (crater || d > .88 ? [216, 207, 166] : [255, 243, 207]).map(v => v * a), .35 * a, false);
       else put(x, y, gi.get(d > .88 ? '.' : ':'), [40, 46, 70].map(v => v * a), 0, false);   // earthshine on the dark part
     }
@@ -288,12 +293,14 @@ export async function createWatcher({ root, canvas }) {
 
   function drawSun([sx, sy]) {
     const R = 4.2 * rows / 153, g = S.golden;   // (sx, sy here are the sun's position)
+    if (S.veil > .9) return;                    // lost behind the overcast
+    const dim = 1 - S.veil * .75;
     const core = mix3([255, 246, 210], [255, 176, 90], g), rim = mix3([255, 226, 150], [255, 120, 60], g);
     for (let y = Math.floor(sy - R); y <= sy + R; y++) for (let x = Math.floor(sx - R * 2); x <= sx + R * 2; x++) {
       if (!isSky(x, y)) continue;
       const d = Math.hypot((x - sx) / 2, y - sy) / R;
       if (d > 1) continue;
-      put(x, y, gi.get(d > .8 ? 'O' : '@'), d > .8 ? rim : core, .9, false);
+      put(x, y, gi.get(d > .8 ? 'O' : '@'), (d > .8 ? rim : core).map(v => v * dim), .9 * dim, false);
     }
   }
 
@@ -344,8 +351,10 @@ export async function createWatcher({ root, canvas }) {
           const c = r > g * 1.4 ? [255, 150, 60].map(v => v * torchK) : [255, 214, 130].map(v => v * lampK);
           r += (c[0] - r) * lampK; g += (c[1] - g) * lampK; b += (c[2] - b) * lampK; e = .8 * lampK;
         }
-      } else if (cls === CLS.c || cls === CLS.r) {
+      } else if (cls === CLS.c || cls === CLS.r || cls === CLS.e) {
         if (cover > 0) { const m = Math.min(1, cover * (cls === CLS.c ? .8 + .4 * h : .5 + .4 * h)); r += (snowC[0] - r) * m; g += (snowC[1] - g) * m; b += (snowC[2] - b) * m; }
+      } else if (cls === CLS.o) {   // snow settles on the roofs
+        if (cover > .05 && h < cover * 1.1) { const m = Math.min(1, cover * 1.2); r += (snowC[0] - r) * m; g += (snowC[1] - g) * m; b += (snowC[2] - b) * m; }
       } else if (cls === CLS.m) {
         if (wi > .3 && h < (wi - .3) * .45) { r = snowC[0] * .85; g = snowC[1] * .87; b = snowC[2] * .9; }
       } else if (cls === CLS.w) {
@@ -369,7 +378,7 @@ export async function createWatcher({ root, canvas }) {
       }
       glyph[i] = gl;
       fg[j] = r; fg[j + 1] = g; fg[j + 2] = b;
-      const bk = cover > 0 && cls <= CLS.r ? Math.max(bgK, cover * .32) : bgK;   // snow lights up the ground between glyphs
+      const bk = cover > 0 && (cls <= CLS.r || cls === CLS.e) ? Math.max(bgK, cover * .32) : bgK;   // snow lights up the ground between glyphs
       bg[j] = r * bk; bg[j + 1] = g * bk; bg[j + 2] = b * bk;
       glow[j] = r * e + lp * 46; glow[j + 1] = g * e + lp * 30; glow[j + 2] = b * e + lp * 8;   // lamplight blooms a little
     }

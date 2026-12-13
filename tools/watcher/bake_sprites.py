@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE))
 OUT = HERE.parent.parent / 'art' / 'watcher' / 'sprites.json'
 
 PH = tuple(i / 8 for i in range(8))        # walk cycle: 8 steps, so legs move smoothly
-ROAD = (4, 5, 6, 7, 8, 9, 11, 13)          # person heights along the roads, far to near (720x203 grid)
+ROAD = (2, 3, 4, 5, 6, 7, 8, 9, 11, 13)    # person heights along the roads, far to near (720x203 grid)
 HILL = (29, 36, 42, 50, 58)                # the knight on his hill, from the tree to the fire
 PH4 = (0, .25, .5, .75)
 AGES = ('young', 'grey', 'old', 'blond')   # the knight's looks over the years; blond is his successor
@@ -56,7 +56,7 @@ def specs():
     add('fight', ROAD, 1.08, [('travellers.fight', (), {})])
     add('sheep', ROAD, .5, [('travellers.sheep', (), dict(graze=g)) for g in (True, False)])
     add('trader-camp', ROAD, .9, [('travellers.trader_camp', (), {})])
-    add('windmill', (32,), 1.0, [('buildings.windmill_post', (), dict(ang=a)) for a in range(0, 90, 15)])
+    add('windmill', (22,), 1.0, [('buildings.windmill_post', (), dict(ang=a)) for a in range(0, 90, 15)])
     # sky
     for c in ('red', 'green', 'black', 'gold'):
         add(f'dragon-{c}', (13, 20, 29), 1.0, [('dragon.dragon', (f,), dict(colour=c)) for f in ('up', 'mid', 'down', 'mid')] +
