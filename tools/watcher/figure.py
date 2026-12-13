@@ -45,6 +45,94 @@ def norm(x, y):
 
 # ---------------- side view ----------------
 
+# Profile of the foreground watcher, shared between the hill and the log.
+# All distances in design units, relative to the ear. The closer poses leave
+# about 18–26 rows for a face. Align the eyelid and mouth with cell centres
+# so averaging two neighbouring rows cannot erase the expression.
+def portrait(p, c, age, turned=False):
+    cx, cy = c
+    scale = .87 if turned else .91
+    def point(x, y):
+        return cx+scale*x, cy+scale*y
+    def plane(col, pts, mat='skin'):
+        p.poly([point(x, y) for x, y in pts], col, mat=mat, line=False, amb=.89, vol=.6, rim=0)
+    def stroke(col, pts, w):
+        p.path([point(x, y) for x, y in pts], w*scale, col, mat='hair', line=False, amb=.92)
+    def snap(y):
+        dy = (102 if turned else 104) / p.rows
+        return ((math.floor((cy+y*scale)/dy)+.5)*dy-cy)/scale
+
+    ink, hair, gold = {
+        'young': ('#251d24', '#51342c', '#ab7450'),
+        'grey':  ('#2d2730', '#796359', '#dac7ac'),
+        'old':   ('#4a4344', '#b4ab9e', '#fff4d7'),
+        'blond': ('#513328', '#b37536', '#ffce73'),
+    }[age]
+    p.limb(point(-1, 3),point(-1.9, 9),3.5,3.6,'#8d503d',mat='skin',vol=2)
+    if not turned:
+        # The same wool collar is visible over his gorget when he sits.
+        for j in (6.6,8.7,10.6):
+            stroke('#6e302c',[(-8,j-2.1),(-4,j+1),(1,j+.5),(3,j-.8)],2.7)
+            stroke('#c27153',[(-8,j-2.7),(-4,j),(.5,j-.4),(2.9,j-1.5)],.58)
+    plane('#bc7052',[(-5,-4),(1,-6),(5.6,-5),(6.4,-2),(6,-1),
+                      (8,2),(6.4,2.5),(6.7,4),(6.3,4.6),(6.5,6),
+                      (5.3,7.5),(1,7),(-3,5),(-6,1)])
+    plane('#f1b480',[(.5,-4),(5.6,-5),(6.4,-2),(6,-1),(8,2),(6.3,2.2),
+                      (6.6,4),(4,3.6),(4,3),(1,1),(2,-1)])
+    plane('#ffe6ad',[(4,-5),(5.6,-5),(6.4,-2.4),(5.4,-2.4)])
+    plane('#995039',[(1,-1),(4,.1),(6,0),(4.3,1.1),(1,1.7)])
+    plane('#ffd098',[(.9,.6),(4.7,0),(5.2,1.3),(3,2.1)])
+    plane('#a86349',[(5.5,-.8),(5,1.9),(6.6,2.4),(6.1,.4)])
+    stroke('#ffe6b0',[(6,-.7),(7.9,1.9)],.55)
+    stroke('#662d22',[(5.4,2),(6,2.2),(7,2.1)],.56)
+    if age in ('grey','old'):
+        stroke('#8a5040',[(5,1.9),(3.7,2.9),(3.3,4.1)],.42)
+        stroke('#964a33',[(3.3,-3.7),(5.6,-3.9)],.39)
+
+    # Windblown crown, nape and individual curling locks framing the ear.
+    plane(ink,[(-7,5),(-6,2),(-8.8,4),(-7,0),(-8,-3),(-6,-6),
+               (-3,-8.4),(2,-8.7),(5.9,-6.8),(6.5,-5),(4.3,-5.2),
+               (2,-4),(.6,-1),(-1,0),(-1.5,4),(-3,7),(-4,5),(-6,7)],'hair')
+    for j in range(6):
+        q = j*.81
+        x = 5.3-q
+        stroke(hair,bez([(x,-6+q*.35),(2,-9+q),(-4-q*.4,-8+q),(-7.9,-3+q*1.68)],8),1.25)
+        stroke(gold,bez([(x,-6.4+q*.35),(-1,-10.1+q),(-6,-6.8+q*1.5),(-8.7,-2+q*1.72)],8),.36 if j>1 else .66)
+    # Locks behind the ear, curling free at the end.
+    for j in range(5):
+        x, y = -6+j, 4.2 + (j%3)*.78
+        stroke(hair,bez([(x+1,-3),(x-2.2,2),(x+.2,y-1),(x-1.7,y+.5)],8),1.25)
+        stroke(ink,bez([(x+.1,-1.6),(x-1.5,.7),(x+.5,y-1),(x-1,y)],8),.62)
+        stroke(gold,[(x-1,1.4),(x-.8,2.7),(x-1,y-.6)],.38)
+    stroke(hair,[(5.4,-5.8),(2.4,-5.1),(.6,-2.4),(.6,.4)],1.5)
+    stroke(gold,[(4.1,-5.8),(1.5,-5.1),(.3,-3.1)],.52)
+    ear = -.7 if not turned else .45
+    plane('#ec9d66',[(ear-1,-1.7),(ear+.42,-1.5),(ear+.7,1),(ear,2),(ear-1,1),(ear-1.5,-.6)])
+    stroke('#7d3f31',[(ear-.8,0),(ear-.7,-.82),(ear,-.6),(ear-.2,.8)],.65)
+
+    # Beard grows longer and greyer. Keep a distinct opening at the lips.
+    length = dict(young=.4, grey=1.1, old=2.4, blond=0)[age]
+    if age != 'blond':
+        plane(ink,[(ear+.5,-.5),(1.8,2),(3.5,3.5),(6.4,3),(6.7,5),
+                   (6,7.6+length),(4,8.1+length),(.4,6.7),(-1,3)],'hair')
+        for i in range(6):
+            x = .3+i*.94
+            y = 5.4 + i*.31 + length
+            stroke(hair,[(x,3.7+i*.28),(x+.35,y-.8),(x+.76,y-.33*(i%2))],1)
+            if i%2:
+                stroke(gold,[(x+.2,y-1.3),(x+.6,y-.24)],.46)
+        stroke(hair,[(3.4,3.8),(5,3),(6.5,3.4)],.87)
+    mouth = snap(4.1)
+    stroke('#c65c42',[(3.5,mouth),(5.4,mouth-.5),(6.6,mouth-.4)],1.1)
+    stroke('#f3a57b',[(4.4,mouth+.85),(6.4,mouth+.85)],1.12)
+    stroke('#261621',[(3.2,mouth+.3),(4.7,mouth),(6.55,mouth)],.83)
+    y = snap(-.76)
+    stroke('#6e3729',[(1.6,y-.39),(3.3,y-.72),(5,y-.47)],1.45)
+    stroke('#231b20',[(1.65,y-1.5),(3.3,y-1.87),(5.65,y-1.3)],.97)
+    stroke('#fff5d6',[(2.9,y),(4.84,y)],.9)
+    stroke('#111724',[(4.6,y-.4),(4.5,y+.36)],1)
+
+
 def head_side(p, c, age, beard=True, helm=None, hood=None, hat=None, skin=SKIN):
     cx, cy = c
     hair = HAIR[age]
@@ -230,6 +318,7 @@ def scabbard_side(p, belt, angle=60, length=44, empty=True):
 def person_side(rows, J, kit_name='commander', age='young', sword='planted', sweep=40, seed=3, w=100, h=104, ox=0, pic=None, beard=True, seat=None):
     kit = KITS[kit_name]
     p = pic or Pic(w, h, rows, seed)
+    seated = J is SIT or J is REST
     if seat:
         log_seat(p, *seat)
     J = {k: (tuple((a + ox, b) for a, b in v) if k == 'spear' else (v[0] + ox, v[1])) for k, v in J.items()}
@@ -251,7 +340,10 @@ def person_side(rows, J, kit_name='commander', age='young', sword='planted', swe
         p.poly([(tip[0] - 1.2, tip[1] + 1), (tip[0], tip[1] - 6), (tip[0] + 1.2, tip[1] + 1)], STEEL, mat='blade', spec=.9)
     arm_side(p, kit, J['sh'], J['el'], J['ha'], grip=sword == 'planted')
     pauldron_side(p, kit, J['sh'])
-    head_side(p, J['head'], age, beard=beard, helm=kit.get('helm'), hood=kit.get('hood'), hat=kit.get('hat'), skin=kit.get('skin', SKIN))
+    if kit_name == 'commander' and seated:
+        portrait(p, J['head'], age)
+    else:
+        head_side(p, J['head'], age, beard=beard, helm=kit.get('helm'), hood=kit.get('hood'), hat=kit.get('hat'), skin=kit.get('skin', SKIN))
     return p
 
 
@@ -285,9 +377,9 @@ def walk(phase):
     return J
 
 
-SIT = dict(head=(54, 30), neck=(52, 39), sh=(49, 43), sh2=(51, 42), hip=(47, 70), hip2=(45, 70),
-           el=(58, 58), ha=(68, 66), el2=(60, 56), ha2=(69, 64),
-           kn=(70, 70), an=(72, 94), toe=(81, 99), kn2=(67, 70), an2=(66, 94), toe2=(75, 99),
+SIT = dict(head=(56, 31.5), neck=(53, 39), sh=(50, 43), sh2=(53, 42), hip=(47, 70), hip2=(45, 70),
+           el=(58, 59), ha=(69, 65), el2=(62, 56), ha2=(72, 63),
+           kn=(69, 70), an=(62, 95), toe=(72, 100), kn2=(68, 67), an2=(74, 92), toe2=(84, 97),
            pommel=(0, 0), ground=(60, 100))
 
 
@@ -415,4 +507,68 @@ def person_front(rows, kit_name='commander', age='young', phase=0.0, seed=5):
         p.poly([(cx - 6, 10), (cx - 4.6, 15 + bl * .6), (cx, 16.5 + bl), (cx + 4.6, 15 + bl * .6), (cx + 6, 10), (cx + 3.5, 13), (cx + 2, 12.6), (cx - 2, 12.6), (cx - 3.5, 13)],
                hair, mat='hair', tex='fur', tscale=.5, vol=2)
         p.path([(cx - 1.8, 14.2), (cx + 1.8, 14.2)], .5, '#7a3a2e', mat='skin', line=False)
+    return p
+
+
+def lookout(rows, age='young'):
+    """Watch on the ridge. The wool mantle below the collar is drawn by the wind simulation."""
+    p = Pic(44, 102, rows, 19)
+    iron, steel, dark = '#4c6077', '#96a6b9', '#26364b'
+    brass, hide = '#bd9267', '#694935'
+    edge = '#cee1e9'
+    # Greaves, gaiters and articulated sabatons. Weight on his right foot.
+    for side in (-1, 1):
+        x = 22 + side*6
+        a = x + 1.7*side
+        s = -1.8 if side > 0 else 0
+        p.limb((x, 50), (x, 73+s), 5, 4, dark, mat='mail', vol=3, tex='mail')
+        p.limb((x, 72+s), (a, 95+s), 3.8, 2.6, iron, **arm_kw(.23))
+        p.line((x-2, 76+s), (a-1.8, 92+s), .65, steel, mat='plate')
+        p.ellipse(x, 73+s, 4, 3.7, steel, **arm_kw(.4))
+        p.ellipse(x+side*3, 73+s, 1.2, 3, iron, **arm_kw(.5))
+        for y in (76, 79, 88, 93):
+            t = (y-72)/22
+            q = x+(a-x)*t
+            p.line((q-3.4+t, y+s), (q+3.4-t, y+s-.45), 1.3, hide, mat='leather')
+            p.ellipse(q+side*(3-t), y+s, .65, .6, brass, mat='gold')
+        p.poly([(a-3,93+s),(a+3,93+s),(a+6+side,97+s),(a+6+side,99+s),
+                (a-4,100+s),(a-4,96+s)],dark,vol=1.2)
+        p.line((a-3.6,99+s), (a+5+side,98+s), .65, hide)
+        p.line((a-2.6,95+s), (a+3,95+s), .7, steel, mat='plate')
+    p.poly(ragged([(10,44),(34,43),(36,68),(31,66),(24,69),(15,66),(8,70),(10,46)],.65,7,1),
+           dark, tex='mail', mat='mail')
+    p.poly([(9,22),(34,20),(31,48),(13,48)],iron,**arm_kw())
+    for i in range(4):
+        y=47+i*2.8
+        p.poly([(11-i*.5,y),(33+i*.5,y-1),(34+i*.5,y+2),(10-i*.5,y+3)],iron,**arm_kw(.22))
+        p.line((13,y+3),(34,y+1.9),.45,steel,mat='plate')
+    p.line((12,48),(33,46),3,hide,mat='leather')
+    p.ellipse(31,46,1.4,1.3,brass,mat='gold')
+    for side in (-1,1):
+        x = 22+side*12
+        a = x+side*2
+        p.limb((x,21),(a,40),3.4,2.9,dark,mat='mail',tex='mail',tscale=.8)
+        p.limb((a,39),(a+.4,51),3.15,2,iron,**arm_kw(.35))
+        p.line((a-2,42),(a-1.5,49),.5,steel)
+        p.ellipse(a,39,3.8,3.1,iron,**arm_kw(.4))
+        p.line((a-2.6,49),(a+3,48),1.2,hide)
+        p.ellipse(a+.3,53,2.8,3.5,dark,**arm_kw(.25))
+        for i in range(4):
+            p.line((a-1.8+i*1.25,53),(a-1.6+i*1.25,56-i*.3),.9,iron)
+        # Each lamella overlaps the one below, with a rolled pale lip.
+        for i in reversed(range(4)):
+            y = 23+2.55*i
+            q = x+.52*i*side
+            w = 5.75-.5*i
+            pts = bez([(q-w,y),(q-w+.8,y-9+i*2),(q+w-2,y-9+i*2),(q+w,y)],15)
+            rim = bez([(q+w,y),(q,y-2),(q-w,y+.6)],9)
+            p.poly(pts+rim,iron if i else steel,vol=3.2,mat='plate',spec=.4,amb=.32)
+            p.path(rim,.55,edge,mat='plate')
+            for k in (-1,1):
+                p.ellipse(q+k*(w-1.5),y-1.3,.45,.45,brass,mat='gold')
+    # Offset the scarf so that the cheek and lips stay above its top fold.
+    portrait(p, (24, 8.25), age, turned=True)
+    for y in [16.3,18.2,20]:
+        p.path(bez([(14,y-1.9),(20,y+3),(28,y-.55)],10),2.4,'#5c302c',mat='cloth',vol=1)
+        p.path(bez([(14,y-2.4),(20,y+2),(28,y-1.1)],10),.45,'#bf7963',mat='cloth')
     return p

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Watcher · Glyphscape</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a1420;color:#ebe3d5;font:14px system-ui;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+#open,aside{position:fixed;top:18px;right:18px;z-index:2}
+#open{opacity:0;transition:opacity .4s}
+#open:focus,#open:hover,body.moving #open{opacity:.9}
+aside{width:min(350px,95vw);padding:20px;background:#0e1924f5;border:1px solid #577085;border-radius:8px;max-height:90vh;overflow:auto;box-shadow:0 12px 32px #050d1888}
+h1{font:normal 26px Georgia,serif;margin:0 0 16px;color:#ead5af}
+label,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+select,button{font:inherit;color:inherit;background:#1a2a39;border:1px solid #425360;border-radius:5px;padding:7px;cursor:pointer}
+select{width:65%}
+button:hover,select:hover{border-color:#d7b67b}
+#close{float:right;padding:4px 9px}
+#status{position:fixed;top:40%;width:100%;text-align:center;z-index:1}
+</style>
+<body>
+<div id="status" role="status">Loading the valley…</div>
+<button id="open" title="Settings (S)">Settings · S</button>
+<aside id="panel" hidden>
+<button id="close" aria-label="Close">✕</button>
+<h1>The Watcher</h1>
+<div id="fields"></div>
+<label>Glow <input id="glow" type="checkbox" checked></label>
+<footer><button id="dawn">Camp at dawn</button><button id="local">Use local time</button></footer>
+</aside>
+<script>
+'use strict';
+/* MODULES */
+const assets = /* ART */;
+const {createWatcher, WATCHER_DEFAULTS, WATCHER_OPTIONS} = modules.scene;
+const el = id=>document.getElementById(id);
+const prefs = {...WATCHER_DEFAULTS};
+const requested = new URLSearchParams(location.search).get('quality') || 'INITIAL_DETAIL';
+if (WATCHER_OPTIONS.quality.some(([id])=>id===requested)) prefs.quality=requested;
+const controls = {};
+let active, surface, timeout;
+function fail(e){ el('status').textContent='The Watcher could not start. '+e.message; console.error(e); }
+async function apply(){
+  if (!active || active.settings.quality !== prefs.quality){
+    const canvas = document.createElement('canvas');
+    canvas.style.visibility = 'hidden';
+    document.body.prepend(canvas);
+    let scene;
+    try {
+      scene = await createWatcher({canvas,root:location.href,quality:prefs.quality,assets});
+      scene.apply(prefs);
+      scene.frameAt(Date.now()+prefs.offsetMs);
+    } catch(e) {scene?.stop();canvas.remove();throw e;}
+    active?.stop();
+    surface?.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
+    surface?.remove();
+    surface=canvas;active=scene;
+    canvas.style.visibility='';
+    el('status').textContent='';
+  } else active.apply(prefs);
+}
+function showMoment(dawn) {
+  prefs.clock='real';
+  prefs.weather=dawn?'cloudy':'auto';
+  prefs.season='auto';
+  prefs.offsetMs=dawn?new Date(2026,8,16,7,0).getTime()-Date.now():0;
+  for(const [k,v] of Object.entries(controls))v.value=prefs[k];
+  return apply();
+}
+function toggle(){
+  el('panel').hidden=!el('panel').hidden;
+  el('open').hidden=!el('panel').hidden;
+}
+async function start(){
+  const face=new FontFace('JetBrains Mono','url(data:font/woff2;base64,FONT_DATA)');
+  document.fonts.add(await face.load());
+  for(const [k,choices] of Object.entries(WATCHER_OPTIONS)){
+    const label=document.createElement('label');
+    label.textContent=k[0].toUpperCase()+k.slice(1);
+    const select=controls[k]=document.createElement('select');
+    for(const [value,name] of choices)select.add(new Option(name,value));
+    select.onchange=()=>{
+      prefs[k]=select.value;
+      if(k==='clock')prefs.offsetMs=0;
+      apply().catch(fail);
+    };
+    label.append(select); el('fields').append(label);
+  }
+  el('glow').onchange=()=>{prefs.glow=el('glow').checked;apply().catch(fail)};
+  el('dawn').onclick=()=>showMoment(true).catch(fail);
+  el('local').onclick=()=>showMoment(false).catch(fail);
+  el('open').onclick=el('close').onclick=toggle;
+  addEventListener('keydown',e=>{
+    if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
+    if((e.key.toLowerCase()==='s'&&e.target.tagName!=='SELECT') || (e.key==='Escape'&&!el('panel').hidden))toggle();
+  });
+  addEventListener('pointermove',()=>{
+    clearTimeout(timeout); document.body.classList.add('moving');
+    timeout=setTimeout(()=>document.body.classList.remove('moving'),1800);
+  });
+  await showMoment(true);
+}
+start().catch(fail);
+</script>
+<!-- JetBrains Mono
+FONT_LICENSE
+-->
+</body>
+</html>

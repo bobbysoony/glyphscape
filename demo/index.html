@@ -11,6 +11,7 @@
       background: rgba(10, 14, 26, 0.88); border: 1px solid #26324f; border-radius: 8px;
       color: #cfd8ff; font: 13px/1.4 system-ui, sans-serif;
     }
+    .panel { max-height: calc(100vh - 50px); overflow-y: auto; }
     .panel h1 { font: 600 15px/1 "JetBrains Mono", monospace; margin: 0 0 10px; }
     .panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
     .panel select, .panel input[type=number] { width: 130px; }
@@ -31,7 +32,7 @@
     <label>Preset <select name="preset"></select></label>
     <label>Image / video <input type="file" name="image" accept="image/*,video/*,.mp4,.webm,.mov,.m4v,.ogv,.mkv"></label>
     <small id="feedback" role="status"></small>
-    <label>Detail <input type="number" name="detail" min="1" step="10" title="Characters across. Any number; past about 400 the glyphs get too small to read"></label>
+    <label>Other art width <input type="number" name="detail" min="1" step="10" title="Characters across. Any number; past about 400 the glyphs get too small to read"></label>
     <label>Style <select name="style"></select></label>
     <label>Glyphs <select name="glyphs"></select></label>
     <label>Animation <select name="animation"></select></label>
@@ -40,6 +41,7 @@
     <label>Scanlines <input type="checkbox" name="scanlines"></label>
     <label>Click ripples <input type="checkbox" name="ripple"></label>
     <fieldset class="scene-only"><legend>The Watcher</legend>
+      <label>Detail <select name="quality"></select></label>
       <label>Clock <select name="clock"></select></label>
       <label>Weather <select name="weather"></select></label>
       <label>Season <select name="season"></select></label>

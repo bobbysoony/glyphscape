@@ -94,7 +94,7 @@ test('the world painter hands the actors everything they need', () => {
 
 test('standing things know their foot row, so travellers behind them pass behind', () => {
   const { cols, rows, foot, engine: e } = base;
-  const ft = new Uint8Array(cols * rows);
+  const ft = new Uint16Array(cols * rows);
   for (let k = 0; k < foot.length; k += 3) ft.fill(foot[k + 2], foot[k], foot[k] + foot[k + 1]);
   const [tx, ty] = e.tree, trunk = ft[Math.round(tx) + (Math.round(ty) - 3) * cols];
   assert.ok(Math.abs(trunk - ty) < 3, `the oak's trunk stands at row ${trunk}, its root is at ${ty}`);

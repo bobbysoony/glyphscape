@@ -2,7 +2,10 @@
 // travellers on the roads, and the rare events (dragons, goblins, festivals and fireworks).
 // Most of it is worked out from the time alone (seeded by the day or by a time slot), so it needs no
 // saved state. Travellers are the exception: they keep a short list, so the roads never get crowded.
+import { createWayside } from './wayside.js';
+import { roadPath, createTraffic } from './traffic.js';
 import * as W from './world.js';
+import { createMantle, fitFrame } from './mantle.js';
 
 const STAGE_DAYS = 30;          // world days per stage of the knight's life (young, grey, old, then a successor)
 const KNIGHT_WALK_SEC = 16;     // real seconds for the walk between the fire and the tree
@@ -19,28 +22,37 @@ const TYPES = [
   ['wagon-0', 2, 4, 0], ['wagon-1', 2, 3, 0], ['wagon-2', 2, 3, 0], ['caravan', 1.7, 3, 0], ['mule', 2, 5, 0], ['patrol', 2, 5, 4],
 ];
 
-export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, stamp }) {
+export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, stamp, shadow }) {
   const G = c => gi.get(c);
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   // Positions were tuned on a 544x153 grid; sx/sy scale them to the grid the base was baked at
   const sx = cols / 544, sy = rows / 153;
   const at = (x, y) => [x * sx, y * sy];
   const fire = { x: eng.fire[0], y: eng.fire[1] };
-  const FIRE_AT = [fire.x + sx, fire.y + 4 * sy];
-  const SIT_AT = at(152, 152), STAND_AT = at(150, 152), HELM_AT = at(172, 151);
-  const hillU = y => W.clamp(22 + (y / sy - 116) * (22 / 36), 22, 44) * sy;
-  const ground = x => (eng.hill[Math.round(W.clamp(x, 0, eng.hill.length - 1))] ?? eng.tree[1]) + 1;
-  // The tree: he sits with his back to the trunk, and his horse is tied to it a little further along
-  const extent = f => f.cells.reduce((e, c) => [Math.min(e[0], c.dx), Math.max(e[1], c.dx), Math.min(e[2], c.dy)], [0, 0, 0]);
-  const TRUNK = [eng.tree[0] + 6 * sx, eng.tree[1]];
-  const restV = name => pick(sprites, name, hillU(TRUNK[1]));
-  const restE = extent(restV('knight-rest-young').frames[0]);
-  const TREE_AT = [TRUNK[0] - restE[0], ground(TRUNK[0] + 8 * sx)];
-  const horseE = extent(pick(sprites, 'warhorse', 22 * sy).frames[0]);
-  const HORSE_AT = [TREE_AT[0] + restE[1] + 4 * sx + horseE[1], 0];
-  HORSE_AT[1] = TREE_AT[1] + sy;                           // on the same ground as the tree, so it reads as tied to it
+  const FIRE_AT = [fire.x, fire.y + .013*rows];
+  const ground = x => eng.hill[Math.round(W.clamp(x, 0, eng.hill.length - 1))] ?? eng.tree[1];
+  const STAND_AT = eng.stand ?? [cols * .254, ground(cols * .254)];
+  const SIT_AT = [STAND_AT[0] - cols * .096, STAND_AT[1]];
+  const HELM_AT = [fire.x + cols * .074, fire.y + rows*.014];
+  const TRUNK = eng.tree;
+  const TREE_AT = [TRUNK[0] + cols * .018, TRUNK[1]];
+  const HORSE_AT = eng.horse ?? [cols * .107, ground(cols * .107)];
+  const treeU = rows * .123, ridgeU = rows * .52;
+  const mantle = createMantle(gi, put);
+  // Reuse scaled frames for resting poses. Walk frames change height with
+  // every step and would otherwise fill a large cache over the knight's life.
+  const staticFrames = new Map();
+  function fitted(name, u, frame = 0) {
+    const key = name + ':' + frame;
+    if (!staticFrames.has(key)) {
+      const v = pick(sprites, name, u);
+      staticFrames.set(key, fitFrame(v.frames[frame], u/v.u));
+    }
+    return staticFrames.get(key);
+  }
   const graph = buildGraph(eng.roads, eng, cols, rows);
   const travellers = [];
+  const traffic = createTraffic({gi, sprites, pick, stamp, shadow});
   let nextSpawn = 0, sails = 0, lastT = 0, knight = null, settingsRef = null;
 
   // ---------- the knight's day ----------
@@ -85,54 +97,59 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
 
   function drawCamp(S) {
     const k = knight;
-    const v = name => pick(sprites, `knight-${name}-${k.age}`, 44 * sy);
+    const v = name => `knight-${name}-${k.age}`;
     // his horse, tied to the tree (unless he's riding it)
     if (!k.act.startsWith('ride') && k.act !== 'away') {
-      const hv = pick(sprites, 'warhorse', 22 * sy);
-      const f = hv.frames[W.hash(Math.floor(S.T / 50), 3) < .6 ? 1 : 0];
-      stamp(f, ...HORSE_AT, { flip: true });
-      // the rope: from the bridle (the frontmost cell of the head) to the trunk, sagging a little
-      let nose = null;
-      for (const c of f.cells) if (c.dy < -f.h * .35 && (!nose || c.dx > nose.dx)) nose = c;
-      if (nose) {
-        const x0 = HORSE_AT[0] - nose.dx, y0 = HORSE_AT[1] + nose.dy + 1, x1 = TRUNK[0], y1 = TRUNK[1] - hillU(TRUNK[1]) * .78;   // tied to the trunk above his head
-        const n = Math.ceil(Math.abs(x0 - x1));
-        for (let i = 1; i < n; i++) {
-          const t = i / n, sag = Math.sin(t * Math.PI) * 2 * sy;
-          const y = W.lerp(y0, y1, t) + sag, dy = (y1 - y0) / n + Math.cos(t * Math.PI) * Math.PI * 2 * sy / n;
-          put(W.lerp(x0, x1, t), y, G(dy > .45 ? '\\' : dy < -.45 ? '/' : '='), [196, 158, 104]);
-        }
+      const f = fitted('warhorse', treeU, W.hash(Math.floor(S.T / 50), 3) < .6 ? 1 : 0);
+      if (!f.dapple) {
+        f.dapple = { ...f, cells: f.cells.map(c => {
+          const l = (c.col[0] + c.col[1] + c.col[2]) / 3;
+          return { ...c, col: [l*.52 + c.col[0]*.15, l*.64 + c.col[1]*.16, l*.89 + c.col[2]*.12] };
+        }) };
+      }
+      stamp(f.dapple, ...HORSE_AT);
+      // Loose tether hanging from the saddle to the oak, behind the resting man.
+      const x0 = TRUNK[0], y0 = TRUNK[1] - treeU * .67;
+      const x1 = HORSE_AT[0], y1 = HORSE_AT[1] - treeU * .82;
+      for (let x = Math.ceil(x0); x < x1; x++) {
+        const t = (x - x0) / (x1 - x0);
+        put(x, W.lerp(y0, y1, t) + Math.sin(t*Math.PI)*treeU*.21, G('-'), [140, 115, 87]);
       }
     }
-    if (k.act === 'sit') stamp(v('sit').frames[0], ...SIT_AT);
-    else if (k.act === 'stand') stamp(v('stand').frames[0], ...STAND_AT);
-    else if (k.act === 'tree') stamp(restV(`knight-rest-${k.age}`).frames[0], ...TREE_AT);
+    if (k.act === 'sit') stamp(fitted(v('sit'), ridgeU*.94), ...SIT_AT);
+    else if (k.act === 'stand') {
+      const body = pick(sprites, v('stand'), ridgeU);
+      stamp(body.frames[0], ...STAND_AT);
+      mantle(S, ...STAND_AT, body.u);
+    }
+    else if (k.act === 'tree') stamp(fitted(v('rest'), treeU), ...TREE_AT);
     else if (k.act === 'to-tree') walker(STAND_AT, TREE_AT, k.p, true);
     else if (k.act === 'to-fire') walker(TREE_AT, STAND_AT, k.p, false);
     else if (k.act === 'ride-out' || k.act === 'ride-in') {
       const p = k.act === 'ride-out' ? k.p : 1 - k.p, from = HORSE_AT[0], to = -60 * sx;
-      const rv = pick(sprites, `knight-ride-${k.age}`, 22 * sy), d = Math.abs(from - to) * p;
-      const f = Math.floor(d / (STEP.horse * rv.u) * rv.frames.length) % rv.frames.length;
-      stamp(rv.frames[f], W.lerp(from, to, p), HORSE_AT[1], { flip: k.act === 'ride-out' });
+      const rv = pick(sprites, v('ride'), treeU), d = Math.abs(from - to) * p;
+      const f = Math.floor(d / (STEP.horse * treeU) * rv.frames.length) % rv.frames.length;
+      stamp(fitted(v('ride'), treeU, f), W.lerp(from, to, p), HORSE_AT[1], { flip: k.act === 'ride-out' });
     }
     function walker(a, b, p, left) {
-      const x = W.lerp(a[0], b[0], p), y = W.lerp(a[1], b[1], p), u = hillU(y);
+      const x = W.lerp(a[0], b[0], p), y = ground(x);
+      const u = W.lerp(treeU, ridgeU, W.clamp((y-TREE_AT[1])/(STAND_AT[1]-TREE_AT[1])));
       const wv = pick(sprites, `knight-walk-${k.age}`, u);
       const d = Math.hypot(b[0] - a[0], (b[1] - a[1]) * 2) * p;    // ground covered so far, so his steps match it
       const f = p > 0 && p < 1 ? Math.floor(d / (STEP.walk * u) * wv.frames.length) % wv.frames.length : 0;
-      stamp(wv.frames[f], x, y, { flip: left });
+      stamp(fitFrame(wv.frames[f], u/wv.u), x, y, { flip: left });
     }
     // the campfire: burning while he's in camp after dark, embers in the morning
-    const fv = pick(sprites, 'campfire', 44 * sy);
-    if (S.fireOn) stamp(fv.frames[Math.floor(S.T * 6) % 6], ...FIRE_AT, { glowAmt: .9 });
-    else if (S.cal.hour < 12 && S.light < .95) stamp(fv.frames[6], ...FIRE_AT, { glowAmt: .4 });
-    stamp(pick(sprites, 'helmet', 44 * sy).frames[0], ...HELM_AT);
+    const fireU = rows * .34;
+    if (S.fireOn) stamp(fitted('campfire', fireU, Math.floor(S.T * 6) % 6), ...FIRE_AT, { glowAmt: .9 });
+    else if (S.cal.hour < 12 && S.light < .95) stamp(fitted('campfire', fireU, 6), ...FIRE_AT, { glowAmt: .4 });
+    stamp(fitted('helmet', ridgeU), ...HELM_AT);
     // smoke and sparks drift with the wind
     if (S.fireOn) {
-      smoke(S, fire.x + sx, fire.y - 6 * sy, 1.6, 14, sy);
+      smoke(S, fire.x + sx, fire.y - 10 * sy, 1.8, 18, sy);
       for (let e = 0; e < 6; e++) {
         const born = Math.floor(S.T * 3 - e) / 3, a = S.T - born;
-        const x = fire.x + (W.hash(born * 3, 1) - .5) * 8 * sx + S.wind.dir * S.wind.strength * a * 6 * sx, y = fire.y - (5 + a * 7) * sy;
+        const x = fire.x + (W.hash(born * 3, 1) - .5) * 8 * sx + S.wind.dir * S.wind.strength * a * 6 * sx, y = fire.y - (9 + a * 9) * sy;
         put(x, y, G(a < .6 ? '*' : '.'), [255, 170, 70].map(c => c * (1 - a / 2)), .6, false);
       }
     }
@@ -184,27 +201,17 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
   }
 
   // ---------- village life: villagers pottering along their lanes by day, sheep in the pasture ----------
-  const along = (pts, t) => {
-    const f = W.clamp(t) * (pts.length - 1), j = Math.min(pts.length - 2, Math.floor(f)), q = f - j;
-    return [W.lerp(pts[j][0], pts[j + 1][0], q), W.lerp(pts[j][1], pts[j + 1][1], q)];
-  };
-  // eng.folk: [road, from, to (fraction along it), who, seconds per round trip], set by the world painter
-  function drawFolk(S) {
+  const lanes = eng.roads.map(graph.path);
+  function drawFolk(S, queue) {
     if (S.light < .3 || S.wx.rain > .5) return;
     eng.folk.forEach(([ri, t0, t1, name, P], k) => {
-      const pts = eng.roads[ri];
-      if (!pts || pts.length < 2) return;
-      // out along the lane, a pause, back again, another pause
+      const lane = lanes[ri];
       const c = ((S.T / P + W.hash(k, 90)) % 1 + 1) % 1;
       const leg = c < .3 ? c / .3 : c < .5 ? 1 : c < .8 ? 1 - (c - .5) / .3 : 0;
       const moving = (c < .3 || (c >= .5 && c < .8)) && t1 !== t0;
-      const [x, y] = along(pts, W.lerp(t0, t1, leg));
-      const [xa] = along(pts, t0), [xb] = along(pts, t1);
-      const u = eng.personRows[Math.round(W.clamp(y, 0, rows - 1))], v = pick(sprites, name, u);
-      const L = Math.hypot(...[0, 1].map(j => along(pts, t1)[j] - along(pts, t0)[j]));
-      const f = moving ? Math.floor(leg * L / (STEP.walk * v.u) * v.frames.length) % v.frames.length : 0;
-      const goingB = c < .5;
-      stamp(v.frames[f], x, y, { flip: t1 === t0 ? k % 2 === 0 : (goingB ? xb < xa : xa < xb), depth: y });
+      const direction = (t1 >= t0 ? 1 : -1) * (c < .5 ? 1 : -1);
+      const s = lane.distance(lane.len * W.lerp(t0,t1,leg));
+      traffic.add(queue, lane, name, s, direction, moving);
     });
   }
   // A small flock grazing behind the hill: each sheep ambles about its own spot, head down most of the time
@@ -224,6 +231,8 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
       if (v) stamp(v.frames[sh.up ? 1 : 0], sh.x, sh.y, { flip: sh.left, depth: sh.y });
     }
   }
+
+  const wayside = eng.wayside ? createWayside({ eng, sprites, stamp, pick, put, G, smoke, path: graph.path }) : null;
 
   // ---------- travellers ----------
   function spawn(S, T, warm = 0) {
@@ -248,23 +257,20 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
     }
     // back to front, so nearer ones cover farther ones
     const placed = [];
+    drawFolk(S,placed);
+    const visitor = wayside?.onRoad(S);
+    if (visitor) {
+      const {route, d, name} = visitor.tr;
+      traffic.add(placed, route, name, route.distance(d));
+    }
     for (let i = travellers.length - 1; i >= 0; i--) {
-      const tr = travellers[i];
-      const at = tr.route.at(Math.max(0, tr.d));
-      if (!at) { travellers.splice(i, 1); continue; }
-      const u = eng.personRows[Math.round(W.clamp(at.y, 0, rows - 1))];
-      tr.d += dt * tr.speed * u / 6;
-      if (tr.d < 0) continue;
-      placed.push({ tr, at, u });
+      const tr = travellers[i], route = tr.route;
+      const at = route.at(W.clamp(tr.d,0,route.len));
+      const visible = traffic.add(placed,route,tr.name,route.distance(tr.d));
+      if (!visible) travellers.splice(i,1);
+      else tr.d += dt * tr.speed * at.u / 6;
     }
-    placed.sort((a, b) => a.at.y - b.at.y);
-    for (const { tr, at, u } of placed) {
-      const v = pick(sprites, tr.name, u);
-      if (!v) continue;
-      const step = /^(rider|wagon|caravan|mule)/.test(tr.name) ? STEP.horse : STEP.walk;
-      const f = Math.floor(tr.d / (step * v.u) * v.frames.length) % v.frames.length;
-      stamp(v.frames[f], at.x, at.y, { flip: at.dx < 0, depth: at.y });
-    }
+    traffic.draw(placed);
   }
 
   // ---------- rare events ----------
@@ -313,11 +319,14 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
     let d = Math.min(a * 2.4 * sx, fightAt), name = 'goblins', flip = false;
     if (a * 2.4 * sx > fightAt && a < 85) name = 'fight';
     if (a >= 85) { d = fightAt - (a - 85) * 4 * sx; flip = true; }   // beaten, they run back
-    const at = path.at(d);
-    if (!at) return;
-    const u = eng.personRows[Math.round(W.clamp(at.y, 0, rows - 1))];
-    const v = pick(sprites, name, u);
-    stamp(v.frames[Math.floor(a * 2) % v.frames.length], at.x, at.y, { flip: name === 'goblins' ? (at.dx < 0) !== flip : false, depth: at.y });
+    if (name === 'fight') {
+      const at = path.at(d);
+      stamp(pick(sprites, name, at.u).frames[0], at.x, at.y, { depth: at.y });
+    } else {
+      const queue = [];
+      traffic.add(queue, path, name, path.distance(d), flip ? -1 : 1);
+      traffic.draw(queue);
+    }
   }
   const FW = ['fw-red', 'fw-gold', 'fw-green', 'fw-blue', 'fw-purple', 'fw-pink', 'fw-white', 'fw-teal', 'fw-ring', 'fw-crackle', 'fw-willow', 'fw-multi'];
   function fireworks(S, busy) {
@@ -416,6 +425,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
       sails += dt * S.wind.strength * 5;
       knight = knightNow(S);
       S.knight = knight;
+      wayside?.update(S, settingsRef);
       S.fireOn = knight.atCamp && (S.light < .55 || S.wx.snow > .3);
       S.dt = dt;
       if (!travellers.length && !nextSpawn) {   // first frame: start with a few already on the road
@@ -427,7 +437,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
     fireLight(S) {
       if (!S.fireOn) return null;
       const flick = .8 + .12 * Math.sin(S.T * 9) + .08 * Math.sin(S.T * 23);
-      return { x: fire.x, y: fire.y - 3 * sy, r: 44 * sx, i: flick * (1 - S.light * .8) };
+      return { x: fire.x, y: fire.y - 4 * sy, r: 47 * sx, i: flick * (1 - S.light * .8) };
     },
     sky,
     draw(S) {
@@ -435,7 +445,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
       drawFlags(S);
       drawVillage(S);
       drawSheep(S);
-      drawFolk(S);
+      wayside?.draw(S);
       drawTravellers(S, S.dt);
       drawEvents(S);
       drawCamp(S);
@@ -446,6 +456,7 @@ export function createActors({ sprites, pick, eng, cols, rows, gi, isSky, put, s
   };
 }
 
+
 // ---------- the road network ----------
 // Roads come from the scene script as point lists. Where one road's end touches another road's middle,
 // that road is split, so the network has proper junctions. Every dead end is a way in or out:
@@ -454,7 +465,8 @@ export function buildGraph(roadList, eng, cols, rows) {
   const sx = cols / 544, near = 3 * sx;
   const dist = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * 2);
   // roads are drawn wider nearer the camera, so a road can end a few cells short of the one it joins
-  const reach = y => (5 + Math.max(0, y - eng.horizon) / (rows - eng.horizon) * 16) * sx;
+  // Plains lanes have exact junctions. Leave short spurs to gates and mills open.
+  const reach = y => eng.preciseRoads ? .5 : (5 + Math.max(0, y - eng.horizon) / (rows - eng.horizon) * 16) * sx;
   const roads = roadList.map(r => r.slice());
   const cuts = roads.map(() => new Set()), snaps = [];
   roads.forEach((ra, a) => [0, 1].forEach(last => {
@@ -513,25 +525,10 @@ export function buildGraph(roadList, eng, cols, rows) {
     }
     return path(pts);
   }
-  function path(pts) {
-    const acc = [0];
-    for (let j = 1; j < pts.length; j++) acc.push(acc[j - 1] + Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]));
-    const len = acc[acc.length - 1];
-    return {
-      len, pts,
-      at(d) {       // position, and which way it's heading, d cells along the path (null once past the end)
-        if (d > len) return null;
-        let j = 1;
-        while (j < acc.length - 1 && acc[j] < d) j++;
-        const t = (d - acc[j - 1]) / ((acc[j] - acc[j - 1]) || 1);
-        const [a, b] = [pts[j - 1], pts[j]];
-        return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, dx: b[0] - a[0] };
-      },
-    };
-  }
+  const path = pts => roadPath(pts, eng.personRows);
   const cache = new Map();
   return {
-    nodes, segs, exits, gate, mill,
+    nodes, segs, exits, gate, mill, path,
     // a random trip between two ways in/out; the castle gate is the busiest end
     route(rnd, festival = 0) {
       const w = i => i === gate ? 4 + festival * 4 : i === mill ? 1 : 1.5;

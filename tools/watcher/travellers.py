@@ -10,16 +10,16 @@ KITS['knight-green'] = dict(KITS['knight'], tabard='#2a7a3a')
 KITS['knight-purple'] = dict(KITS['knight'], tabard='#6a2a8a')
 
 
-def wheel(p, cx, cy, r, spokes=8):
+def wheel(p, cx, cy, r, spokes=6, phase=0):
     p.ellipse(cx, cy, r, r, WOOD_D, mat='wood', vol=1.5, rim=.2)
     p.clear([ellipse_pts(cx, cy, r * .78, r * .78)])
     for k in range(spokes):
-        a = k * math.pi / spokes
+        a = (k + 13*phase) * math.pi / spokes
         p.line((cx - r * .8 * math.cos(a), cy - r * .8 * math.sin(a)), (cx + r * .8 * math.cos(a), cy + r * .8 * math.sin(a)), .9, WOOD, mat='wood', line=False)
     p.ellipse(cx, cy, r * .2, r * .2, '#3a3a40', mat='plate', vol=.5, spec=.5)
 
 
-def wagon(p, x, y, cover='#d8ccaa', load=None, seed=1, k=2.2):
+def wagon(p, x, y, cover='#d8ccaa', load=None, seed=1, k=2.2, phase=0):
     """Wagon box with its front at x, wheels standing on y (ground). k: size (1 unit ~ 1.8 cm at k=1)."""
     W = lambda dx, dy: (x + dx * k, y + dy * k)
     p.poly([W(-70, -30), W(0, -30), W(0, -14), W(-70, -14)], WOOD, mat='wood', tex='wood', tscale=1.2, vol=5)
@@ -38,14 +38,14 @@ def wagon(p, x, y, cover='#d8ccaa', load=None, seed=1, k=2.2):
             p.poly([W(bx - 9, -30), W(bx - 10, -44), W(bx - 8, -56), W(bx + 8, -56), W(bx + 10, -44), W(bx + 9, -30)], '#8a5a2a', mat='wood', tex='wood', tscale=1.2, vol=10)
             for by in (-34, -52):
                 p.path([W(bx - 9.5, by), W(bx + 9.5, by)], 2, '#4a4448', mat='plate', spec=.4, line=False)
-    wheel(p, *W(-56, -10), 10 * k)
-    wheel(p, *W(-14, -10), 10 * k)
+    wheel(p, *W(-56, -10), 10 * k, phase=phase)
+    wheel(p, *W(-14, -10), 10 * k, phase=phase)
 
 
 def wagon_team(rows, cover='#d8ccaa', load=None, coat='dun', driver='peasant', seed=2, phase=.25):
     p = Pic(380, 190, rows, seed)
     G, x = 184, 170
-    wagon(p, x, G, cover, load, seed)
+    wagon(p, x, G, cover, load, seed, phase=phase)
     horse(rows, 'walk', coat=coat, tack='harness', phase=phase, pic=p, ox=x + 8, oy=G - 120)
     hip = (x - 14, G - 72)
     J = {k: (a * .95 + hip[0] - 46, b * .95 + hip[1] - 57) for k, (a, b) in dict(STAND, hip=(48, 60), hip2=(47, 60), kn=(64, 60), an=(66, 80), toe=(74, 82),
@@ -93,6 +93,15 @@ def people(rows, kit, pose=None, extra=None, age='young', beard=True, seed=3):
     return p
 
 
+def marcher(rows, phase=0):
+    p = Pic(100, 112, rows, 6)
+    j = walk(phase)
+    x, y = j['ha']
+    j['spear'] = ((x + 4, y - 46), (x + 2, y + 30))
+    person_side(rows, j, 'guard', 'black', sword='sheathed', sweep=0, pic=p)
+    return p
+
+
 def patrol(rows):
     p = Pic(200, 112, rows, 6)
     for i, ph in enumerate((0, .33, .66)):
@@ -101,13 +110,15 @@ def patrol(rows):
     return p
 
 
-def goblin(p, ox, oy, seed, weapon='club', flip=1):
+def goblin(p, ox, oy, seed, weapon='club', flip=1, phase=0):
     """Small, hunched, green, all ears and teeth."""
     rnd = random.Random(seed)
     S = lambda x, y: (ox + x * flip, oy + y)
     skin, rag = '#6a8a3a', rnd.choice(['#5a4426', '#4a3a2a', '#6a3a2a'])
-    p.limb(S(-4, 40), S(-7, 56), 3, 2.4, skin, mat='skin', vol=2)
-    p.limb(S(4, 40), S(8, 56), 3, 2.4, skin, mat='skin', vol=2)
+    stride = 7 * math.cos(phase * math.tau)
+    lift = 5 * math.sin(phase * math.tau)
+    p.limb(S(-4, 40), S(-4 - stride, 56 + min(0, lift)), 3, 2.4, skin, mat='skin', vol=2)
+    p.limb(S(4, 40), S(4 + stride, 56 - max(0, lift)), 3, 2.4, skin, mat='skin', vol=2)
     p.poly([S(-9, 22), S(9, 20), S(11, 44), S(-11, 44)], rag, mat='cloth', tex='cloth', vol=5)   # hunched body in rags
     p.poly(ragged([S(-11, 44), S(11, 44)], 1.5, seed, 2) + [S(10, 40), S(-10, 40)], rag, mat='cloth', vol=2)
     p.ellipse(*S(6, 12), 8, 8, skin, mat='skin', vol=5)                                        # big head, pushed forward
@@ -122,6 +133,12 @@ def goblin(p, ox, oy, seed, weapon='club', flip=1):
     else:
         p.path([S(14, 32), S(30, 6)], 1.2, WOOD, mat='wood')
         p.poly([S(29, 8), S(34, -2), S(31, 9)], STEEL, mat='blade', spec=.8)
+
+
+def scout(rows, phase=0):
+    p = Pic(56, 62, rows, 8)
+    goblin(p, 26, 4, 8, phase=phase)
+    return p
 
 
 def goblins(rows, n=1, seed=8):

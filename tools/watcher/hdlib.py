@@ -222,7 +222,7 @@ class Pic:
         E[inside] = 0
         if line:
             im = Image.fromarray(inside.astype(np.uint8) * 255)
-            core = np.asarray(im.filter(ImageFilter.MinFilter(3 * SS + 1)), bool)
+            core = np.asarray(im.filter(ImageFilter.MinFilter((3 * SS + 1) | 1)), bool)
             E[inside & ~core] = 1
         B = self.base[y0:y0 + h, x0:x0 + w]; S = self.shade[y0:y0 + h, x0:x0 + w]; A = self.a[y0:y0 + h, x0:x0 + w]
         B[:] = B * (1 - m[:, :, None]) + base * m[:, :, None]

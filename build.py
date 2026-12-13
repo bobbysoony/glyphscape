@@ -35,8 +35,8 @@ def properties(presets):
     return {
         "preset": combo(0, "Art", "the-watcher", [("latest", "Latest saved from the editor")] + [(p["id"], p["name"]) for p in presets]),
         "image": {"order": 1, "text": "Or pick a picture / GIF", "type": "file", "fileType": "image", "value": ""},
-        "video": {"order": 15, "text": "Video override (WebM)", "type": "file", "fileType": "video", "value": ""},
-        "detail": {"order": 2, "text": "Detail (characters across)", "type": "slider", "value": 120, "min": 20, "max": 1000, "fraction": False},
+        "video": {"order": 16, "text": "Video override (WebM)", "type": "file", "fileType": "video", "value": ""},
+        "detail": {"order": 2, "text": "Other art and media (characters across)", "type": "slider", "value": 120, "min": 20, "max": 1000, "fraction": False},
         "style": combo(3, "Colour", "full", [("full", "Full colour"), ("blue", "Blue glow"), ("green", "Retro green")]),
         "glyphs": combo(4, "Glyphs", "chars", [("chars", "Characters"), ("led", "LED dots"), ("halftone", "Halftone dots")]),
         "animation": combo(5, "Animation", "none", [("none", "None"), ("typewriter", "Typewriter"), ("rain", "Matrix rain"), ("glitch", "Glitch"), ("wave", "Colour wave")]),
@@ -45,12 +45,14 @@ def properties(presets):
         "scanlines": {"order": 8, "text": "Scanlines", "type": "bool", "value": False},
         "ripple": {"order": 9, "text": "Click ripples", "type": "bool", "value": True},
         # The Watcher (living scene) only; same choices as WATCHER_OPTIONS in core/watcher/scene.js
-        "clock": combo(10, "Watcher: clock", "real", [("real", "Real time"), ("hour", "1 day = 1 hour"), ("ten", "1 day = 10 minutes"), ("two", "1 day = 2 minutes"),
+        "quality": combo(10, "Watcher: detail", "ultra", [("medium", "Medium · 640×180"), ("high", "High · 800×225"), ("ultra", "Ultra · 960×270"),
+            ("300k", "300K · 1031×291"), ("400k", "400K · 1194×335")]),
+        "clock": combo(11, "Watcher: clock", "real", [("real", "Real time"), ("hour", "1 day = 1 hour"), ("ten", "1 day = 10 minutes"), ("two", "1 day = 2 minutes"),
                                                       ("dawn", "Always dawn"), ("day", "Always day"), ("dusk", "Always dusk"), ("night", "Always night")]),
-        "weather": combo(11, "Watcher: weather", "auto", [("auto", "Changes by itself"), ("clear", "Clear"), ("cloudy", "Cloudy"), ("rain", "Rain"), ("storm", "Storm"), ("snow", "Snow"), ("fog", "Fog")]),
-        "season": combo(12, "Watcher: season", "auto", [("auto", "From the date"), ("spring", "Spring"), ("summer", "Summer"), ("autumn", "Autumn"), ("winter", "Winter")]),
-        "traffic": combo(13, "Watcher: traffic", "normal", [("few", "Quiet roads"), ("normal", "Normal"), ("busy", "Busy")]),
-        "events": combo(14, "Watcher: dragons and raids", "normal", [("off", "Off"), ("rare", "Rare"), ("normal", "Normal"), ("often", "Often")]),
+        "weather": combo(12, "Watcher: weather", "auto", [("auto", "Changes by itself"), ("clear", "Clear"), ("cloudy", "Cloudy"), ("rain", "Rain"), ("storm", "Storm"), ("snow", "Snow"), ("fog", "Fog")]),
+        "season": combo(13, "Watcher: season", "auto", [("auto", "From the date"), ("spring", "Spring"), ("summer", "Summer"), ("autumn", "Autumn"), ("winter", "Winter")]),
+        "traffic": combo(14, "Watcher: traffic", "normal", [("few", "Quiet roads"), ("normal", "Normal"), ("busy", "Busy")]),
+        "events": combo(15, "Watcher: dragons and raids", "normal", [("off", "Off"), ("rare", "Rare"), ("normal", "Normal"), ("often", "Often")]),
     }
 
 

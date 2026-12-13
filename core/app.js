@@ -10,12 +10,12 @@ import { createWatcher, WATCHER_DEFAULTS } from './watcher/scene.js';
 export const DEFAULTS = {
   preset: 'the-watcher', image: '', video: '', detail: 120,
   style: 'full', glyphs: 'chars', animation: 'none', speed: 1,
-  glow: false, scanlines: false, ripple: true,
+  scanlines: false, ripple: true,
   ...WATCHER_DEFAULTS, glow: false,   // the living scene's own settings (clock, weather, season, traffic, events)
 };
 const SCENE_KEYS = Object.keys(WATCHER_DEFAULTS);
 
-export async function createApp({ root, canvas, glow, scanlines }) {
+export async function createApp({ root, canvas, glow, scanlines, initial = {} }) {
   await loadFont(new URL('fonts/JetBrainsMono-Regular.woff2', root));
   const manifestUrl = new URL('art/index.json', root);
   let manifestText = await (await fetch(manifestUrl, { cache: 'no-store' })).text();
@@ -23,7 +23,7 @@ export async function createApp({ root, canvas, glow, scanlines }) {
   const renderer = createRenderer(canvas, { glow });
   const settings = { ...DEFAULTS };
   let loaded = null;   // which preset/image/detail the current art came from
-  let watcher = null, sceneCanvas = null;   // the living scene, when a preset is one (it draws with WebGL on its own canvas)
+  let watcher = null, loading = null;
   const presetEntry = () => {
     const id = settings.preset === 'latest' ? manifest.latest : settings.preset;
     return manifest.presets.find(p => p.id === id) ?? manifest.presets[0];
@@ -43,6 +43,47 @@ export async function createApp({ root, canvas, glow, scanlines }) {
     return parseArt(await (await fetch(new URL(`art/${entry.file}`, root))).json());
   }
 
+  // Keep the current scene visible until its replacement has its own grid and sprites.
+  // A setting change during a load must never bring back an obsolete canvas or loop.
+  function discard(scene) {
+    if (!scene) return;
+    scene.instance?.stop();
+    scene.canvas.remove();
+    if (scene.instance) scene.canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
+  function cancelLoad() {
+    loading?.controller.abort();
+    loading = null;
+  }
+
+  async function showWatcher() {
+    const { quality } = settings;
+    if (loading && loading.quality !== quality) cancelLoad();
+    if (watcher?.quality !== quality) {
+      if (loading) return;   // the in-flight load reads the latest settings on completion
+      const target = Object.assign(document.createElement('canvas'), { className: 'stage' });
+      target.style.visibility = 'hidden';
+      canvas.after(target);
+      const next = { canvas: target, quality, controller: new AbortController() };
+      loading = next;
+      try {
+        next.instance = await createWatcher({ root, canvas: target, quality, signal: next.controller.signal });
+      } catch (error) {
+        discard(next);
+        if (next !== loading) return;
+        loading = null;
+        throw error;
+      }
+      if (next !== loading) { discard(next); return; }
+      discard(watcher);
+      watcher = next;
+      loading = null;
+      target.style.visibility = '';
+    }
+    watcher.instance.apply(Object.fromEntries(SCENE_KEYS.map(k => [k, settings[k]])));
+  }
+
   async function apply(changed) {
     Object.assign(settings, changed);
     const scene = !settings.video && !settings.image && presetEntry().scene;
@@ -53,22 +94,11 @@ export async function createApp({ root, canvas, glow, scanlines }) {
       renderer.clear();
       canvas.style.display = 'none';
       if (glow) glow.style.display = 'none';
-      if (!watcher) {
-        sceneCanvas = Object.assign(document.createElement('canvas'), { className: 'stage' });
-        canvas.after(sceneCanvas);
-        watcher = createWatcher({ root, canvas: sceneCanvas });
-      }
-      const pending = watcher;
-      const instance = await pending;
-      if (watcher !== pending) return;
-      instance.apply(Object.fromEntries(SCENE_KEYS.map(k => [k, settings[k]])));
-      return;
+      return showWatcher();
     }
-    if (watcher) {
-      watcher.then(instance => instance.stop(), () => {});
-      sceneCanvas.remove();
-      watcher = null;
-    }
+    cancelLoad();
+    discard(watcher);
+    watcher = null;
     canvas.style.display = '';
     renderer.setOptions({ style: settings.style, mode: settings.glyphs, anim: settings.animation, speed: settings.speed, glow: settings.glow });
     renderer.setCols(settings.detail);
@@ -106,6 +136,6 @@ export async function createApp({ root, canvas, glow, scanlines }) {
   addEventListener('resize', renderer.render);
   // Mouse clicks reach web wallpapers (tested), so a click sends a ripple out
   addEventListener('pointerdown', e => { if (settings.ripple) renderer.ripple(e.clientX, e.clientY); });
-  await apply({});
+  await apply({ quality: initial.quality ?? WATCHER_DEFAULTS.quality });
   return { apply, refresh, settings, presets: manifest.presets };
 }

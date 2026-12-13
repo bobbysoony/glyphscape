@@ -15,15 +15,32 @@ glyphscape is an animated, coloured ASCII-art wallpaper for [Wallpaper Engine](h
 
 ## The Watcher (living scene)
 
-The default preset is a whole living medieval valley at 720x203 characters: a commander keeps watch on a hill by his campfire and the old oak his horse is tied to. Below him a river winds out of snowy mountains past a walled market town (timber-framed houses, a church with a spire, gatehouses, a market square), under a three-arched stone bridge and a watermill, through strip fields, hedgerows, haystacks, a common pasture, a windmill, farmsteads and a tournament ground, with a castle on a crag above it all. It runs at 30 fps.
+The knight keeps watch above a walled outpost and its hilltop keep. Twenty-two stretches of road wind through strip fields, farmsteads and hedgerows, over three stone bridges and into the gates. The oak, grazing horse and campfire share the ridge with the knight. His standing cloak follows the same gusts as the flags and windmill.
 
+**Watcher detail** changes the character grid while keeping the same view. Ultra is the default. At 1920 × 1080 each Ultra cell covers two by four pixels.
+
+| Preset | Grid | Cells |
+| --- | --- | ---: |
+| Medium | 640 × 180 | 115,200 |
+| High | 800 × 225 | 180,000 |
+| Ultra | 960 × 270 | 259,200 |
+| 300K | 1031 × 291 | 300,021 |
+| 400K | 1194 × 335 | 399,990 |
+
+The 300K and 400K settings use separately painted maps and higher-resolution knight sprites. The extra detail increases the work per frame. Choose a lower setting if motion starts to stutter.
+
+- **Overnight stops.** On some evenings a merchant wagon pulls off the road before sunset. The party puts up a tent and tends a fire while a dog wanders nearby. In the morning they pack up and leave for the gate. Flattened grass and embers fade over the next few hours. Visits follow the calendar, so reopening the scene after midnight restores the same stop.
 - **A real clock.** Sun, moon (with its real phase), stars, and window lights follow your local time and the calendar (day length, seasons, snow, autumn leaves, spring blossom). Or run it fast: 1 day per hour, 10 minutes or 2 minutes, or hold dawn, day, dusk or night.
 - **Weather** changes by itself in 4-hour spells: clear, cloudy, rain, storms with lightning, snow that settles, and valley fog where only the castle spires poke out. One shared wind drives everything: gusts roll over the grass and fields, trees sway (tops more than trunks), leaves, petals or snow dust blow past, and clouds, smoke, rain, the windmill and every flag follow it.
 - **The knight's routine.** He sits by the fire at night, watches the sunrise, walks up to the tree (getting smaller as he goes) and sits against it beside his horse, some days rides out and comes back. He ages over the months (greying, then white) until a successor takes over.
-- **Travellers with depth.** Walkers, riders, wagons, caravans, patrols and torch-bearers take random trips along the road network (gate, passes, village, edges), drawn bigger the nearer they are, with 8-step walk cycles matched to the ground they cover. Few at once, by design. Villagers potter along the lanes by day, sheep graze on the common, chimneys smoke at mealtimes, and hundreds of windows, gate lanterns and wall torches light up after dusk.
+- **Travellers with depth.** Walkers, riders, wagons, caravans, patrols and torch-bearers take random trips along the road network (gate, passes, village, edges), drawn bigger the nearer they are, with 8-step walk cycles matched to the ground they cover. Guards march single file. Horses and carts turn separately at bends, and travellers face up or down the steep lanes. Villagers potter along the lanes by day, sheep graze on the common, chimneys smoke at mealtimes, and hundreds of windows, gate lanterns and wall torches light up after dusk.
 - **Rare events.** Dragons and wyverns cross the sky, goblin raids get beaten back, and castle festivals bring lanterns, banners and fireworks.
 
-How it's built: the still world is painted in Python (`tools/watcher/paint_world.py`: every pixel gets a colour and a material such as wheat, plaster or roof tile), then each cell takes its main material's colour and a glyph (timber beams, windows and furrows as drawn, outlines where things meet the sky, otherwise a glyph as dense as the spot is lit). Everything that moves was drawn as shaded shapes and converted to ASCII at several sizes (`art/watcher/*.json`). In the browser, `core/watcher/` works out the moment from the time (seeded, so the same minute always looks the same) and `core/glgrid.js` draws all ~146,000 cells in one WebGL pass, with each cell's glyph, colour, background and glow. Preview any moment at `/watcher/?t=2026-12-31T23:59` (also `clock=`, `weather=`, `season=`, `traffic=`, and `show=dragon|goblins|fireworks`). Rebuild the art with `python tools/watcher/bake_base.py` (the world, a few seconds) and `python tools/watcher/bake_sprites.py` (needs Pillow, NumPy and a JetBrains Mono .ttf, set by `GLYPH_FONT`).
+The landscape comes from `tools/watcher/plains.py`. The painter records material, colour and depth before converting the scene into glyphs. The browser uses these layers to light the landscape and hide distant travellers behind nearer buildings and trees. WebGL draws the grid in a single pass. The scene targets 30 fps and staggers terrain updates across three frames.
+
+- Preview a morning stop at `/watcher/?t=2026-09-16T07:00&weather=cloudy&quality=ultra`. Other controls include `clock`, `season`, `traffic` and `show=camp|dragon|goblins|fireworks`.
+- Run `python tools/watcher/standalone.py` to make `dist/The-Watcher.html`. Double-click it and press S for settings. This preview opens at a sample dawn. The main wallpaper follows local time by default.
+- The baked grids and sprite atlas are included. To redraw the landscape, install NumPy and Pillow and run `python tools/watcher/bake_base.py --all`. To regenerate the sprites, set `GLYPH_FONT` to a JetBrains Mono TTF and run `python tools/watcher/bake_sprites.py`. Run `python build.py` afterwards.
 
 Auto-update: `python tools/autoupdate.py --install` (once, on the PC that runs Wallpaper Engine) checks GitHub every minute, fast-forwards the checked-out branch and rebuilds, so a pushed change appears on the desktop by itself. It never touches local changes; see `dist/autoupdate.log`.
 

@@ -5,7 +5,7 @@ const ROOT = new URL('../', import.meta.url);
 let app = null, pending = {};
 
 // Wallpaper Engine property keys -> app settings. Combos, sliders and bools all arrive as { value }.
-const KEYS = ['preset', 'detail', 'style', 'glyphs', 'animation', 'speed', 'glow', 'scanlines', 'ripple', 'clock', 'weather', 'season', 'traffic', 'events'];
+const KEYS = ['preset', 'detail', 'style', 'glyphs', 'animation', 'speed', 'glow', 'scanlines', 'ripple', 'quality', 'clock', 'weather', 'season', 'traffic', 'events'];
 
 // Wallpaper Engine calls this once with every property, then with only the changed ones.
 // It must be set at top level (not in onload) so the first call isn't missed.
@@ -37,7 +37,7 @@ function showError(err) {
 }
 
 createApp({
-  root: ROOT,
+  root: ROOT, initial: pending,
   canvas: document.getElementById('screen'),
   glow: document.getElementById('glow'),
   scanlines: document.getElementById('scanlines'),

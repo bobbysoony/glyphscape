@@ -1,8 +1,8 @@
 """Bake the still scene for The Watcher into art/watcher/base.json.
 
-    python tools/watcher/bake_base.py [preview.png]
+    python tools/watcher/bake_base.py --all
 
-1. paint_world.py paints the world (mountains, castle, walled town, river, fields, the knight's hill)
+1. plains.py paints the world using the primitives in paint_world.py
    and turns it into cells: a glyph, a day colour and a material class for each.
 2. Each colour + class becomes a key with a day colour and a moonlit night colour, so the wallpaper
    can light it for any hour and season.
@@ -15,8 +15,10 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 OUT = HERE.parent.parent / 'art' / 'watcher'
-W, H = int(os.environ.get("WW", 720)), int(os.environ.get("WH", 203))   # grid size; 1920x1080 at 720 columns gives 1:2 cells
+W, H = int(os.environ.get("WW", 960)), int(os.environ.get("WH", 270))
 os.environ['WW'], os.environ['WH'] = str(W), str(H)
+GRIDS = {(960, 270): 'base.json', (800, 225): 'base-high.json', (640, 180): 'base-medium.json',
+         (1031, 291): 'base-300k.json', (1194, 335): 'base-400k.json'}
 STEP = 6          # day colours are rounded to this, so near-identical cells share a key
 
 
@@ -27,15 +29,16 @@ def rgbhex(c): return '#%02x%02x%02x' % tuple(max(0, min(255, round(v))) for v i
 def night_of(c, cls):
     """Moonlight: dim and blue. Roads and snow stay a little brighter, so the paths show at night."""
     lum = c[0] * .3 + c[1] * .55 + c[2] * .15
-    k = {'r': 1.25, 'n': 1.2, 'w': .9, 'L': .6, 'k': .7}.get(cls, 1)
-    return [(c[0] * .28 + lum * .02) * k, (c[1] * .31 + lum * .05) * k, (c[2] * .42 + lum * .12) * k]
+    k = {'r': 1.27, 'n': 1.2, 'w': 1.09, 'L': .6, 'k': .7, 'g': 1.17, 't': 1.14, 'c': 1.16}.get(cls, 1)
+    return [(c[0] * .33 + lum * .012) * k, (c[1] * .39 + lum * .028) * k, (c[2] * .51 + lum * .105) * k]
 
 
 def main(preview=None):
-    import paint_world as PW
+    filename = GRIDS[W, H]
+    import plains as PW
     world = PW.paint()
     eng = world['engine']
-    glyph = [list(r) for r in world['glyph']]
+    glyph = [['M' if g == '@' else g for g in r] for r in world['glyph']]
     keys = [{'n': '#000000', 'd': '#000000', 'c': 'sky'}]           # 0 = sky
     kidx = {}
     def key_for(day, cls, night=None):
@@ -74,8 +77,8 @@ def main(preview=None):
     OUT.mkdir(parents=True, exist_ok=True)
     out = {'cols': W, 'rows': H, 'keys': keys, 'glyphs': [''.join(r) for r in glyph],
            'cells': [k for r in key for k in r], 'foot': foot, 'engine': eng}
-    (OUT / 'base.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    print('base.json:', len(keys), 'keys,', (OUT / 'base.json').stat().st_size // 1024, 'KB')
+    (OUT / filename).write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    print(filename + ':', len(keys), 'keys,', (OUT / filename).stat().st_size // 1024, 'KB')
     if preview:
         from PIL import Image, ImageDraw, ImageFont
         font = ImageFont.truetype(os.environ.get('GLYPH_FONT', '/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf'), 8)
@@ -91,4 +94,10 @@ def main(preview=None):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:2])
+    if "--all" in sys.argv:
+        import subprocess
+        for cols, rows in GRIDS:
+            subprocess.run([sys.executable, __file__], check=True,
+                           env=dict(os.environ, WW=str(cols), WH=str(rows)))
+    else:
+        main(*sys.argv[1:2])

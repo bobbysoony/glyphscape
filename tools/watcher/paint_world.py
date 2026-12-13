@@ -241,33 +241,58 @@ def foothills():
 
 @stands(lambda x, y, *a, **k: y)
 def tree(x, y, s, kind='oak', name='crown', lean=0.0, seed=0):
-    """A tree standing on (x, y), s rows tall. Crown as clumps: lit upper left, dark below."""
+    """A branching silhouette with a clear bole below the lowest leaves."""
     r = random.Random(seed)
-    trunk_h = s * (.38 if kind != 'poplar' else .25)
-    tw = max(.6, s * .09)
-    poly([(x - tw, y), (x + tw, y), (x + tw * .6 + lean, y - trunk_h), (x - tw * .6 + lean, y - trunk_h)], 'wood', '#4a3626', tex=.2)
-    cx, cy = x + lean, y - trunk_h - s * .3
-    if kind == 'poplar':
-        rx, ry, dark, mid_, lite = s * .32, s * .42, '#1e3a1e', '#2f5a2a', '#4f8a3c'
-    elif kind == 'pine':
+    tilt = lean + r.uniform(-.10, .10)*s
+    trunk = max(.46, s*.055)
+    fork = x + .52*tilt
+    dark = '#32271f'
+    if s >= 5:
+        ellipse(x + s*.18, y, s*.61, s*.075, 'meadow', '#36472d', tex=.18)
+    poly([(x-trunk*1.6,y),(x+trunk*1.4,y),(fork+trunk*.75,y-s*.37),
+          (x+tilt,y-s*.82),(fork-trunk*.8,y-s*.37)],
+         'wood',dark,'|',tex=.24)
+    if kind == 'pine':
         for k in range(5):
-            w_ = s * (.5 - k * .09); yy = y - trunk_h * .5 - k * s * .17
-            poly([(x - w_ * 1.6, yy), (x + w_ * 1.6, yy), (x, yy - s * .32)], name, mixc('#1d3a2a', '#35614a', k / 5), tex=.3)
+            w = s*(.40-k*.075)
+            yy = y - s*(.22 + k*.13)
+            cx = x + tilt*(.3+k*.18)
+            poly([(cx-w,yy), (cx,yy-s*.31),(cx+w,yy+.035*s),
+                  (cx,yy-.045*s)],name,mixc('#163a2b','#548047',k/5),tex=.24)
         return
-    elif kind == 'apple':
-        rx, ry, dark, mid_, lite = s * .7, s * .32, '#2b4a22', '#3f6a2e', '#6a9a44'
+
+    # A narrow upright poplar breaks the rhythm of the broader, spreading oaks.
+    if kind == 'poplar':
+        clumps = [(-.09,.44,.13),(.10,.52,.14),(-.09,.66,.15),
+                  (.08,.72,.15),(0,.88,.12)]
+        shadow, light = '#17392a', '#a4b34d'
     else:
-        rx, ry, dark, mid_, lite = s * .8, s * .36, '#223f1e', '#355f2a', '#5e8f3e'
-    for k in range(int(10 + s * 1.5)):
-        a = r.uniform(0, math.tau); d = r.uniform(0, .75) ** .7
-        px_, py_ = cx + math.cos(a) * rx * d, cy + math.sin(a) * ry * d
-        rr = r.uniform(.28, .5) * min(rx, ry * 2)
-        up = (cy - py_) / ry - (px_ - cx) / rx * .5      # light from the upper left
-        c = mixc(dark, mid_, min(1, max(0, .5 + up * .7))) if up < .35 else mixc(mid_, lite, min(1, (up - .35) * 1.6))
-        ellipse(px_, py_, rr, rr * .5, name, c * r.uniform(.92, 1.08), tex=.25)
-    if kind == 'apple' and r.random() < .7:
-        for k in range(6):
-            ellipse(cx + r.uniform(-rx * .7, rx * .7), cy + r.uniform(-ry * .5, ry * .5), .5, .3, name, '#c84a30')
+        clumps = [(-.42,.61,.27),(.37,.60,.22),(-.08,.61,.25),
+                  (.23,.75,.25),(-.22,.77,.24),(-.02,.88,.21)]
+        shadow, light = '#193f2b', r.choice(['#91ae44','#b8b455','#74a34e'])
+    bunches = []
+    for dx,dy,radius in clumps:
+        cx = x + tilt*dy + s*(dx+r.uniform(-.055,.055))
+        cy = y - s*(dy+r.uniform(-.04,.04))
+        edge = fork + (cx-fork)*.72
+        poly([(fork-trunk*.8,y-s*.28), (edge-trunk*.65,y-s*.47),
+              (cx,cy), (edge+trunk*.65,y-s*.47),(fork+trunk*.8,y-s*.35)],
+             'wood', dark, '/' if dx>0 else chr(92))
+        bunches.append((cx,cy,radius*s,dy))
+    for cx,cy,radius,dy in bunches:
+        h = radius*(.99 if kind == 'poplar' else .56)
+        ellipse(cx,cy,radius,h,name,shadow,tex=.18)
+        for j in range(6):
+            a = r.uniform(0,math.tau)
+            u,v = math.cos(a),math.sin(a)
+            level = min(.95,max(.06,.24+(dy-.6)*1.1 - .22*v - .14*u))
+            ellipse(cx+radius*.64*u, cy+h*.64*v, radius*r.uniform(.42,.75),
+                    h*r.uniform(.46,.74),name,mixc(shadow,light,level),tex=.22)
+        ellipse(cx-radius*.38,cy-h*.6,radius*.57,h*.42,
+                name,mixc(shadow,light,dy*.88),tex=.27)
+    if kind == 'apple':
+        for cx,cy,radius,dy in bunches:
+            ellipse(cx,cy,.5,.3,name,'#c84a30')
 
 
 def river():
@@ -342,7 +367,7 @@ def field(quad, kinds, n, along=True, seed=0):
         (x0, y0), (x1, y1) = (lerp(q[0], q[1], .5), lerp(q[3], q[2], .5)) if along else (lerp(q[0], q[3], .5), lerp(q[1], q[2], .5))
         ang = math.degrees(math.atan2((y1 - y0) * 2, x1 - x0)) % 180
         g = '-' if ang < 20 or ang > 160 else '\\' if ang < 70 else '|' if ang < 110 else '/'
-        base = {'wheat': '#d2b55e', 'barley': '#c9c07a', 'greens': '#6f9a43', 'hay': '#9fb860', 'plough': '#7a5a3c', 'meadow': '#7aa44c', 'fallow': '#8a9a55'}[kind]
+        base = {'wheat': '#dbab43', 'barley': '#bc9a4b', 'greens': '#58853f', 'hay': '#a3aa50', 'plough': '#89603e', 'meadow': '#71934c', 'fallow': '#8a9a55'}[kind]
         fc = hexc(base) * r.uniform(.88, 1.1)
         mat = {'fallow': 'meadow'}.get(kind, kind)
         hint = g if kind in ('plough', 'greens') else ('"' if kind in ('wheat', 'barley') and r.random() < .5 else 0)
@@ -351,25 +376,31 @@ def field(quad, kinds, n, along=True, seed=0):
             for _ in range(r.randint(1, 3)):
                 u, v = r.uniform(.2, .8), r.uniform(.2, .8)
                 hx, hy = lerp(lerp(q[0], q[1], u), lerp(q[3], q[2], u), v)
-                s = max(.8, person_rows(hy) * .5)
+                s = max(.8, person_rows(hy) / FY * .5)
                 FOOT[0] = hy
                 poly([(hx - s * 1.4, hy), (hx + s * 1.4, hy), (hx + s * .7, hy - s * .9), (hx, hy - s * 1.2), (hx - s * .7, hy - s * .9)], 'thatch', '#c8a858', tex=.3)
                 FOOT[0] = 0.0
 
 
 @stands(lambda pts, *a, **k: 0.0)
-def hedge(pts, seed=0, trees=.25):
+def hedge(pts, seed=0, trees=.25, saplings=None):
     """A hedgerow: a low dark band of bushes with the odd tree standing out of it."""
     r = random.Random(seed)
     for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
         n = max(2, int(math.hypot(x1 - x0, (y1 - y0) * 2) / 1.2))
         for k in range(n):
             x, y = x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n
-            s = person_rows(y)
+            s = max(1.3, (y-36)*.058)
             FOOT[0] = y
-            ellipse(x, y - s * .25, s * .5, s * .28, 'crown', mixc('#2a4422', '#46703a', r.random()), tex=.2)
+            if r.random() > .12:
+                ellipse(x, y-s*.13, max(.76,s*.31), s*r.uniform(.10,.20),
+                        'crown', mixc('#234125','#638538',r.random()),tex=.18)
             if r.random() < trees / max(1, n / 6) and not (abs(x - MILL[0]) < 18 and 0 < y - MILL[1] < 12):   # keep the windmill in view
-                tree(x, y, s * r.uniform(2.6, 3.6), r.choice(['oak', 'oak', 'poplar']), seed=r.randint(0, 1 << 30))
+                spec = (x, y, s*r.uniform(2.1,2.9), r.choice(['oak','oak','poplar']), r.randint(0,1<<30))
+                if saplings is None:
+                    tree(*spec[:4],seed=spec[4])
+                else:
+                    saplings.append(spec)
 
 
 # ---------- buildings: drawn cell by cell so windows, beams and merlons stay crisp ----------

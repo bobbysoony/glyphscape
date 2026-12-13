@@ -46,7 +46,7 @@ form.addEventListener('change', async e => {
     changed.video = file && isVideo(file) ? mediaUrl : '';
     changed.image = changed.video ? '' : mediaUrl;
     if (!file) form.elements.image.value = '';
-    form.elements.preset.value = file ? '' : app.settings.preset;
+    form.elements.preset.value = file ? '' : changed.preset ?? app.settings.preset;
     feedback.textContent = '';
   }
   try { await app.apply(changed); }

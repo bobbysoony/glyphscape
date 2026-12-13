@@ -1,5 +1,5 @@
 // WebGL text grid: a cols x rows grid where every cell has its own glyph, colour, background and glow.
-// Why WebGL and not the 2D renderer: a living scene relights all ~83,000 cells as the sun moves,
+// Why WebGL and not the 2D renderer: a living scene relights up to 399,990 cells as the sun moves,
 // and redrawing that many glyphs on a 2D canvas 15 times a second costs real CPU behind your windows.
 // Here the CPU only fills three small textures (one pixel per cell) and the GPU draws every glyph in one pass.
 import { FONT_FAMILY } from './renderer.js';
@@ -9,7 +9,7 @@ attribute vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 const FRAG = `
-precision mediump float;
+precision highp float;
 uniform sampler2D uCells;   // rgb = glyph colour, a = glyph index
 uniform sampler2D uBg;      // rgb = cell background
 uniform sampler2D uGlow;    // rgb = light the cell gives off (sampled smoothly, so it spreads)
@@ -102,13 +102,15 @@ export function createGrid(canvas, cols, rows, charset) {
     canvas.width = Math.round(canvas.clientWidth * dpr);
     canvas.height = Math.round(canvas.clientHeight * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    // Cells are 1:2. Fill the screen and crop what doesn't fit (a 16:9 screen fits 720x203 almost exactly).
-    const cw = Math.max(canvas.width / cols, canvas.height / rows / 2), ch = cw * 2;
+    // Fit one 16:9 view at every detail level. The two densest grids
+    // approximate 1:2 cells, so use both dimensions to keep the framing exact.
+    const width = Math.max(canvas.width, canvas.height * 16 / 9);
+    const cw = width / cols, ch = width * 9 / 16 / rows;
     gl.uniform2f(U('uRes'), canvas.width, canvas.height);
     gl.uniform2f(U('uGrid'), cols, rows);
     gl.uniform2f(U('uCell'), cw, ch);
     gl.uniform2f(U('uOff'), (canvas.width - cw * cols) / 2, (canvas.height - ch * rows) / 2);
-    const glyphW = Math.max(3, Math.round(cw));
+    const glyphW = Math.max(6, Math.round(cw));
     if (String(glyphW) !== atlasKey) { atlasKey = String(glyphW); buildAtlas(glyphW); }
   }
 
